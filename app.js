@@ -9,6 +9,7 @@
 
   const DEFAULT_STATE = {
     nome: "",
+    foto: "",
     palavra: "",
     conquistas: [],
     musica: "",
@@ -30,6 +31,14 @@
       placeholder: "Ex: Gui, Mari, Duda…",
       maxLength: 20,
       required: true
+    },
+    {
+      id: "foto",
+      eyebrow: "Toque pessoal (opcional)",
+      title: "Quer colocar uma foto sua?",
+      hint: "Fica só no seu celular e aparece nos seus cards. Pode pular se preferir!",
+      type: "photo",
+      required: false
     },
     {
       id: "palavra",
@@ -180,6 +189,7 @@
   const storyCardTitle = document.getElementById("story-card-title");
   const storyTapLayer = document.getElementById("story-tap-layer");
   const storyPausePill = document.getElementById("story-pause-pill");
+  const btnToggleSound = document.getElementById("btn-toggle-sound");
   const btnTogglePause = document.getElementById("btn-toggle-pause");
   const btnStoryClose = document.getElementById("btn-story-close");
   const btnSaveCard = document.getElementById("btn-save-card");
@@ -191,6 +201,7 @@
 
   /* ==================== STATE ==================== */
   let state = loadState();
+  let photoImage = null;
   let stepIndex = 0;
   let deck = [];
   let currentCard = 0;
@@ -229,11 +240,70 @@
   }
 
   function saveState() {
+    const clean = {
+      nome: state.nome,
+      foto: state.foto,
+      palavra: state.palavra,
+      conquistas: state.conquistas,
+      musica: state.musica,
+      emoji: state.emoji,
+      horas_celular: state.horas_celular,
+      mood_2016: state.mood_2016,
+      natal_adulto: state.natal_adulto,
+      meta_2027: state.meta_2027,
+      nota: state.nota
+    };
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
     } catch (_) {
-      // ignore storage quota errors
+      // Se localStorage estourar por causa da foto, salva o resto sem a foto
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...clean, foto: "" }));
+      } catch (__) {
+        // ignore storage errors
+      }
     }
+  }
+
+  function preloadPhoto(dataUrl, onReady) {
+    if (!dataUrl) {
+      photoImage = null;
+      if (onReady) onReady(null);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      photoImage = img;
+      if (onReady) onReady(img);
+    };
+    img.onerror = () => {
+      photoImage = null;
+      if (onReady) onReady(null);
+    };
+    img.src = dataUrl;
+  }
+
+  function getRenderState() {
+    return {
+      ...state,
+      _photoImg: photoImage
+    };
+  }
+
+  function sfxTap() {
+    if (window.WrappedAudio) window.WrappedAudio.playTap();
+  }
+
+  function sfxWhoosh() {
+    if (window.WrappedAudio) window.WrappedAudio.playCardWhoosh();
+  }
+
+  function updateSoundUI() {
+    if (!btnToggleSound || !window.WrappedAudio) return;
+    const isMuted = window.WrappedAudio.isMuted();
+    btnToggleSound.textContent = isMuted ? "🔇" : "🔊";
+    btnToggleSound.setAttribute("aria-label", isMuted ? "Ativar som" : "Desativar som");
+    btnToggleSound.classList.toggle("muted", isMuted);
   }
 
   function hasSavedProgress() {
@@ -245,7 +315,10 @@
     [screenLanding, screenQuiz, screenStory].forEach((el) => {
       el.classList.toggle("active", el === target);
     });
-    if (target !== screenStory) stopStoryLoop();
+    if (target !== screenStory) {
+      stopStoryLoop();
+      if (window.WrappedAudio) window.WrappedAudio.stopMusic();
+    }
     if (target === screenLanding) {
       btnResume.classList.toggle("hidden", !hasSavedProgress());
     }
@@ -335,6 +408,103 @@
       questionStage.appendChild(input);
       questionStage.appendChild(counter);
       setTimeout(() => input.focus({ preventScroll: true }), 180);
+    } else if (q.type === "photo") {
+      const wrap = el("div", "photo-picker");
+      const fileInput = el("input", "photo-file-input");
+      fileInput.type = "file";
+      fileInput.accept = "image/*";
+      fileInput.id = "photo-upload-input";
+      fileInput.setAttribute("aria-label", "Escolher foto");
+
+      const dropBtn = el("button", "photo-drop");
+      dropBtn.type = "button";
+      dropBtn.setAttribute("aria-label", "Escolher ou trocar foto");
+
+      const actions = el("div", "photo-actions");
+      const chooseBtn = el("button", "photo-btn", state.foto ? "Trocar foto" : "Escolher foto");
+      chooseBtn.type = "button";
+      const removeBtn = el("button", "photo-remove", "Remover foto");
+      removeBtn.type = "button";
+
+      function refreshPreview() {
+        dropBtn.innerHTML = "";
+        if (state.foto) {
+          dropBtn.classList.add("has-photo");
+          const img = el("img", "photo-preview");
+          img.src = state.foto;
+          img.alt = "Sua foto selecionada";
+          dropBtn.appendChild(img);
+          chooseBtn.textContent = "Trocar foto";
+          removeBtn.classList.remove("hidden");
+        } else {
+          dropBtn.classList.remove("has-photo");
+          const ph = el("div", "photo-placeholder");
+          ph.appendChild(el("span", "photo-placeholder-icon", "📸"));
+          ph.appendChild(el("span", "", "Toque pra enviar"));
+          dropBtn.appendChild(ph);
+          chooseBtn.textContent = "Escolher foto";
+          removeBtn.classList.add("hidden");
+        }
+      }
+
+      function triggerPicker() {
+        sfxTap();
+        fileInput.click();
+      }
+
+      dropBtn.addEventListener("click", triggerPicker);
+      chooseBtn.addEventListener("click", triggerPicker);
+      removeBtn.addEventListener("click", () => {
+        sfxTap();
+        state.foto = "";
+        photoImage = null;
+        fileInput.value = "";
+        saveState();
+        refreshPreview();
+        showToast("Foto removida");
+      });
+
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const size = 512;
+            const c = document.createElement("canvas");
+            c.width = size;
+            c.height = size;
+            const cctx = c.getContext("2d");
+            const side = Math.min(img.naturalWidth, img.naturalHeight);
+            const sx = (img.naturalWidth - side) / 2;
+            const sy = (img.naturalHeight - side) / 2;
+            cctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+            const dataUrl = c.toDataURL("image/jpeg", 0.82);
+            state.foto = dataUrl;
+            preloadPhoto(dataUrl);
+            saveState();
+            refreshPreview();
+            showToast("Foto adicionada! 📸");
+          };
+          img.onerror = () => {
+            showToast("Não consegui abrir essa imagem.");
+          };
+          img.src = String(reader.result || "");
+        };
+        reader.onerror = () => {
+          showToast("Não consegui ler o arquivo.");
+        };
+        reader.readAsDataURL(file);
+      });
+
+      actions.appendChild(chooseBtn);
+      actions.appendChild(removeBtn);
+      wrap.appendChild(fileInput);
+      wrap.appendChild(dropBtn);
+      wrap.appendChild(actions);
+      questionStage.appendChild(wrap);
+      refreshPreview();
     } else if (q.type === "chips") {
       const grid = el("div", "chips-grid");
       q.options.forEach((opt) => {
@@ -342,6 +512,7 @@
         b.type = "button";
         b.setAttribute("aria-pressed", String(state[q.id] === opt));
         b.addEventListener("click", () => {
+          sfxTap();
           state[q.id] = opt;
           saveState();
           grid.querySelectorAll(".chip").forEach((c) => {
@@ -375,6 +546,7 @@
         const b = el("button", "chip", opt);
         b.type = "button";
         b.addEventListener("click", () => {
+          sfxTap();
           state[q.id] = opt;
           input.value = "";
           saveState();
@@ -420,6 +592,7 @@
           b.type = "button";
           b.setAttribute("aria-pressed", String(isSel));
           b.addEventListener("click", () => {
+            sfxTap();
             const idx = selected.indexOf(opt);
             if (idx >= 0) {
               selected.splice(idx, 1);
@@ -493,6 +666,7 @@
         b.setAttribute("aria-label", `Emoji ${em}`);
         b.setAttribute("aria-pressed", String(state.emoji === em));
         b.addEventListener("click", () => {
+          sfxTap();
           state.emoji = em;
           saveState();
           grid.querySelectorAll(".emoji-btn").forEach((c) => {
@@ -580,7 +754,10 @@
       for (let i = 1; i <= 10; i++) {
         const b = el("button", "rating-btn", String(i));
         b.type = "button";
-        b.addEventListener("click", () => setNota(i));
+        b.addEventListener("click", () => {
+          sfxTap();
+          setNota(i);
+        });
         ratingRow.appendChild(b);
       }
 
@@ -606,6 +783,7 @@
 
   function handleNext() {
     if (!validateStep()) return;
+    sfxTap();
     if (stepIndex < QUESTIONS.length - 1) {
       stepIndex++;
       renderQuestion("next");
@@ -615,6 +793,7 @@
   }
 
   function handleBack() {
+    sfxTap();
     if (stepIndex > 0) {
       stepIndex--;
       renderQuestion("back");
@@ -653,14 +832,17 @@
     storyPausePill.classList.toggle("hidden", !paused);
   }
 
-  function goToCard(index) {
+  function goToCard(index, silent) {
     if (deck.length === 0) return;
-    currentCard = Math.max(0, Math.min(deck.length - 1, index));
+    const nextIdx = Math.max(0, Math.min(deck.length - 1, index));
+    const changed = nextIdx !== currentCard;
+    currentCard = nextIdx;
     elapsedMs = 0;
     animElapsedMs = userPaused ? INTRO_ANIM_MS : 0;
     lastFrameTs = performance.now();
     storyCardTitle.textContent = `${deck[currentCard].title} • ${currentCard + 1}/${deck.length}`;
     updateBarsUI(0);
+    if (!silent && changed) sfxWhoosh();
     renderCurrentFrame(performance.now());
   }
 
@@ -668,7 +850,7 @@
     const card = deck[currentCard];
     if (!card) return;
     const t = prefersReducedMotion || userPaused ? 1 : Math.min(1, animElapsedMs / INTRO_ANIM_MS);
-    window.WrappedCards.renderCard(storyCtx, card, state, t, now);
+    window.WrappedCards.renderCard(storyCtx, card, getRenderState(), t, now);
   }
 
   function loop(now) {
@@ -688,6 +870,7 @@
           animElapsedMs = INTRO_ANIM_MS;
           userPaused = true;
           updatePauseUI();
+          if (window.WrappedAudio) window.WrappedAudio.stopMusic();
         }
       }
     }
@@ -719,8 +902,13 @@
     holdPaused = false;
     buildBars();
     updatePauseUI();
+    updateSoundUI();
     showScreen(screenStory);
-    goToCard(0);
+    goToCard(0, true);
+    if (window.WrappedAudio && !window.WrappedAudio.isMuted()) {
+      window.WrappedAudio.startMusic();
+      sfxWhoosh();
+    }
     startStoryLoop();
   }
 
@@ -733,7 +921,7 @@
       off.width = window.WrappedCards.CARD_WIDTH;
       off.height = window.WrappedCards.CARD_HEIGHT;
       const octx = off.getContext("2d");
-      window.WrappedCards.renderCard(octx, card, state, 1, 0);
+      window.WrappedCards.renderCard(octx, card, getRenderState(), 1, 0);
       off.toBlob((blob) => {
         if (blob) resolve(blob);
         else reject(new Error("Não foi possível gerar a imagem"));
@@ -845,12 +1033,14 @@
 
   /* ==================== EVENTOS ==================== */
   btnStart.addEventListener("click", () => {
+    sfxTap();
     stepIndex = 0;
     showScreen(screenQuiz);
     renderQuestion("next");
   });
 
   btnResume.addEventListener("click", () => {
+    sfxTap();
     if (state.palavra && state.mood_2016 && state.meta_2027) {
       openStories();
     } else {
@@ -863,9 +1053,26 @@
   btnBack.addEventListener("click", handleBack);
   btnNext.addEventListener("click", handleNext);
 
+  if (btnToggleSound) {
+    btnToggleSound.addEventListener("click", () => {
+      if (!window.WrappedAudio) return;
+      const isMuted = window.WrappedAudio.toggleMute();
+      updateSoundUI();
+      if (!isMuted && screenStory.classList.contains("active") && !userPaused) {
+        window.WrappedAudio.startMusic();
+      }
+      showToast(isMuted ? "Som desativado 🔇" : "Som ativado 🔊");
+    });
+  }
+
   btnTogglePause.addEventListener("click", () => {
     userPaused = !userPaused;
-    if (userPaused) animElapsedMs = INTRO_ANIM_MS;
+    if (userPaused) {
+      animElapsedMs = INTRO_ANIM_MS;
+      if (window.WrappedAudio) window.WrappedAudio.stopMusic();
+    } else if (window.WrappedAudio && !window.WrappedAudio.isMuted()) {
+      window.WrappedAudio.startMusic();
+    }
     updatePauseUI();
     renderCurrentFrame(performance.now());
   });
@@ -882,7 +1089,9 @@
   btnCopyLink.addEventListener("click", () => copyLink(false));
 
   btnRestart.addEventListener("click", () => {
+    sfxTap();
     state = cloneDefault();
+    photoImage = null;
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch (_) {
@@ -957,7 +1166,12 @@
     } else if (e.key === " ") {
       e.preventDefault();
       userPaused = !userPaused;
-      if (userPaused) animElapsedMs = INTRO_ANIM_MS;
+      if (userPaused) {
+        animElapsedMs = INTRO_ANIM_MS;
+        if (window.WrappedAudio) window.WrappedAudio.stopMusic();
+      } else if (window.WrappedAudio && !window.WrappedAudio.isMuted()) {
+        window.WrappedAudio.startMusic();
+      }
       updatePauseUI();
       renderCurrentFrame(performance.now());
     } else if (e.key === "Escape") {
@@ -968,6 +1182,10 @@
   });
 
   // Init
+  if (state.foto) {
+    preloadPhoto(state.foto);
+  }
+  updateSoundUI();
   updateCountdown();
   setInterval(updateCountdown, 60000);
   btnResume.classList.toggle("hidden", !hasSavedProgress());

@@ -280,6 +280,167 @@
     ctx.restore();
   }
 
+  function getPhoto(state) {
+    const img = state && state._photoImg;
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  function drawCoverImage(ctx, img, x, y, w, h) {
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    const scale = Math.max(w / iw, h / ih);
+    const sw = w / scale;
+    const sh = h / scale;
+    const sx = (iw - sw) / 2;
+    const sy = (ih - sh) / 2;
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  }
+
+  function drawCircularPhoto(ctx, img, cx, cy, r, borderColor, borderWidth) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    drawCoverImage(ctx, img, cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+
+    if (borderColor && borderWidth) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.lineWidth = borderWidth;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawConfetti(ctx, seed, count, t) {
+    const colors = ["#00f59b", "#ff2e93", "#ffd166", "#38bdf8", "#a855f7", "#ffffff"];
+    let s = seed >>> 0;
+    function rnd() {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 4294967296;
+    }
+    const p = easeOutCubic(clamp(t, 0, 1));
+    ctx.save();
+    for (let i = 0; i < count; i++) {
+      // Concentra confetes nas bordas e no topo pra não atrapalhar leitura
+      const zone = i % 3;
+      let x = rnd() * W;
+      let y = rnd() * 210;
+      if (zone === 1) {
+        x = 18 + rnd() * 68;
+        y = 110 + rnd() * 1480;
+      } else if (zone === 2) {
+        x = W - 86 + rnd() * 68;
+        y = 110 + rnd() * 1480;
+      }
+      const rot = rnd() * Math.PI * 2 + (1 - p) * 1.4;
+      const cw = 12 + rnd() * 16;
+      const ch = 6 + rnd() * 8;
+      const dropY = y - (1 - p) * (40 + rnd() * 90);
+      ctx.save();
+      ctx.globalAlpha = (0.55 + rnd() * 0.4) * p;
+      ctx.translate(x, dropY);
+      ctx.rotate(rot);
+      ctx.fillStyle = colors[i % colors.length];
+      if (i % 4 === 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, ch * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        roundedRect(ctx, -cw / 2, -ch / 2, cw, ch, 3);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function computeArchetype(state) {
+    const h = clamp(Number(state.horas_celular) || 5, 1, 16);
+    const nota = clamp(Number(state.nota) || 7, 1, 10);
+    const cq = Array.isArray(state.conquistas) ? state.conquistas.filter(Boolean).length : 0;
+    const pal = String(state.palavra || "").toLowerCase();
+    const seed = hashString(state.nome || "2026");
+
+    let arch;
+    if (pal.includes("caos") || pal.includes("aleat")) {
+      arch = {
+        badge: "CAOS CONTROLADO",
+        emoji: "🌪️",
+        title: "CEO do Caos Organizado",
+        desc: "Nada saiu exatamente como planejado — e mesmo assim você entregou tudo com estilo."
+      };
+    } else if (h >= 9) {
+      arch = {
+        badge: "ONLINE 24/7",
+        emoji: "📱",
+        title: "Cronicamente Online de Elite",
+        desc: "Seu dedo já sabe onde fica o Reels no escuro. Você viu cada meme antes de virar trend."
+      };
+    } else if (pal.includes("sobrev") || (nota <= 5 && cq <= 2)) {
+      arch = {
+        badge: "MODO GUERREIRO",
+        emoji: "🛡️",
+        title: "Sobrevivente Nível Hard",
+        desc: "2026 jogou no difícil, você desviou de quase tudo e chegou inteiro no boss final."
+      };
+    } else if (pal.includes("glow") || pal.includes("evolu") || (nota >= 8 && cq >= 3)) {
+      arch = {
+        badge: "EM ASCENSÃO",
+        emoji: "👑",
+        title: "Lenda em Glow Up",
+        desc: "Você fechou ciclos, bateu metas e deixou sua versão de 2025 no chinelo."
+      };
+    } else if (h <= 3) {
+      arch = {
+        badge: "RARIDADE DE 2026",
+        emoji: "🧘",
+        title: "Monge Digital Zen",
+        desc: "Você literalmente saiu de casa, viu o sol e não abriu o TikTok a cada 4 minutos."
+      };
+    } else if (pal.includes("plot")) {
+      arch = {
+        badge: "ROTEIRO A24",
+        emoji: "🎬",
+        title: "Protagonista de Plot Twist",
+        desc: "Quando todo mundo achava que a temporada ia acabar calma, você lançou um episódio duplo."
+      };
+    } else {
+      const fallbacks = [
+        {
+          badge: "ROTEIRO PRÓPRIO",
+          emoji: "✨",
+          title: "Colecionador(a) de Histórias",
+          desc: "Entre risadas, perrengues e áudios longos, seu 2026 rendeu uma temporada memorável."
+        },
+        {
+          badge: "ROTEIRO A24",
+          emoji: "🎬",
+          title: "Protagonista de Plot Twist",
+          desc: "Quando todo mundo achava que a temporada ia acabar calma, você lançou um episódio duplo."
+        }
+      ];
+      arch = fallbacks[seed % fallbacks.length];
+    }
+
+    const chaos = clamp(Math.round(35 + (h / 16) * 45 + (pal.includes("caos") ? 20 : 0) + (seed % 11)), 18, 99);
+    const resilience = clamp(Math.round(42 + cq * 8 + (nota <= 5 ? 18 : 6) + ((seed >> 2) % 9)), 28, 99);
+    const mainChar = clamp(Math.round(45 + nota * 4.2 + (pal.includes("plot") || pal.includes("glow") ? 12 : 0) + ((seed >> 4) % 8)), 35, 99);
+
+    return {
+      ...arch,
+      stats: [
+        { label: "CAOS", value: chaos, color: "#ff2e93" },
+        { label: "RESISTÊNCIA", value: resilience, color: "#00f59b" },
+        { label: "MAIN CHARACTER", value: mainChar, color: "#ffd166" }
+      ]
+    };
+  }
+
   function tierForHours(h) {
     if (h <= 2) return "monge digital • ainda lê livro de papel";
     if (h <= 4) return "equilibrado (ou mentindo um pouquinho)";
@@ -306,14 +467,15 @@
 
     drawTopTag(ctx, "RETROSPECTIVA 2026", "rgba(0,0,0,0.32)", "#00f59b");
 
-    // Anel decorativo + emoji gigante
+    // Anel decorativo + foto (se houver) ou emoji gigante
+    const photo = getPhoto(state);
     ctx.save();
     ctx.translate(W / 2, 700);
     ctx.scale(0.55 + 0.45 * p2, 0.55 + 0.45 * p2);
     ctx.globalAlpha = p1;
 
     ctx.beginPath();
-    ctx.arc(0, 0, 230, 0, Math.PI * 2);
+    ctx.arc(0, 0, 232, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(255,255,255,0.12)";
     ctx.fill();
     ctx.lineWidth = 10;
@@ -326,10 +488,26 @@
     ctx.strokeStyle = "#00f59b";
     ctx.stroke();
 
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `240px ${FONT}`;
-    ctx.fillText(state.emoji || "✨", 0, 18);
+    if (photo) {
+      drawCircularPhoto(ctx, photo, 0, 0, 214, "#ffffff", 8);
+      // Badge flutuante com emoji
+      ctx.beginPath();
+      ctx.arc(165, 155, 68, 0, Math.PI * 2);
+      ctx.fillStyle = "#0b0816";
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "#00f59b";
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `76px ${FONT}`;
+      ctx.fillText(state.emoji || "✨", 165, 160);
+    } else {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `240px ${FONT}`;
+      ctx.fillText(state.emoji || "✨", 0, 18);
+    }
     ctx.restore();
 
     drawSparkle(ctx, 210, 560, 42, "#ffd166", p3);
@@ -674,41 +852,73 @@
     ctx.strokeStyle = "rgba(255,255,255,0.18)";
     ctx.stroke();
 
-    // Capa do álbum com disco de vinil
+    // Capa do álbum com foto (se houver) ou disco de vinil
     const artX = 166;
     const artY = 390;
     const artSize = W - 332;
-    roundedRect(ctx, artX, artY, artSize, artSize * 0.72, 42);
-    const artGrad = ctx.createLinearGradient(artX, artY, artX + artSize, artY + artSize * 0.72);
-    artGrad.addColorStop(0, "#ff2e93");
-    artGrad.addColorStop(0.5, "#7b2cff");
-    artGrad.addColorStop(1, "#00f59b");
-    ctx.fillStyle = artGrad;
-    ctx.fill();
+    const artH = artSize * 0.72;
+    const photo = getPhoto(state);
 
-    // Disco
     ctx.save();
-    ctx.translate(W / 2, artY + (artSize * 0.72) / 2);
-    ctx.beginPath();
-    ctx.arc(0, 0, 200, 0, Math.PI * 2);
-    ctx.fillStyle = "#111";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.18)";
-    ctx.lineWidth = 4;
-    [155, 120, 88].forEach((r) => {
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.stroke();
-    });
-    ctx.beginPath();
-    ctx.arc(0, 0, 68, 0, Math.PI * 2);
-    ctx.fillStyle = "#00f59b";
-    ctx.fill();
-    ctx.font = `76px ${FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(state.emoji || "🎧", 0, 6);
+    roundedRect(ctx, artX, artY, artSize, artH, 42);
+    ctx.clip();
+    if (photo) {
+      drawCoverImage(ctx, photo, artX, artY, artSize, artH);
+      const scrim = ctx.createLinearGradient(0, artY, 0, artY + artH);
+      scrim.addColorStop(0, "rgba(0,0,0,0.08)");
+      scrim.addColorStop(1, "rgba(5,12,28,0.55)");
+      ctx.fillStyle = scrim;
+      ctx.fillRect(artX, artY, artSize, artH);
+    } else {
+      const artGrad = ctx.createLinearGradient(artX, artY, artX + artSize, artY + artH);
+      artGrad.addColorStop(0, "#ff2e93");
+      artGrad.addColorStop(0.5, "#7b2cff");
+      artGrad.addColorStop(1, "#00f59b");
+      ctx.fillStyle = artGrad;
+      ctx.fillRect(artX, artY, artSize, artH);
+    }
     ctx.restore();
+
+    if (photo) {
+      // Badge de emoji + selo de álbum no canto
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(artX + artSize - 70, artY + artH - 70, 48, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(11,8,22,0.8)";
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#00f59b";
+      ctx.stroke();
+      ctx.font = `48px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.emoji || "🎧", artX + artSize - 70, artY + artH - 66);
+      ctx.restore();
+    } else {
+      // Disco
+      ctx.save();
+      ctx.translate(W / 2, artY + artH / 2);
+      ctx.beginPath();
+      ctx.arc(0, 0, 200, 0, Math.PI * 2);
+      ctx.fillStyle = "#111";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.lineWidth = 4;
+      [155, 120, 88].forEach((r) => {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.beginPath();
+      ctx.arc(0, 0, 68, 0, Math.PI * 2);
+      ctx.fillStyle = "#00f59b";
+      ctx.fill();
+      ctx.font = `76px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.emoji || "🎧", 0, 6);
+      ctx.restore();
+    }
 
     // Badge TOCANDO AGORA
     ctx.fillStyle = "#00f59b";
@@ -950,16 +1160,32 @@
     ctx.textBaseline = "top";
     ctx.fillStyle = "#00f59b";
     ctx.font = `900 40px ${FONT}`;
-    ctx.fillText("VOCÊ EM 2026", W / 2, 1110);
+    ctx.fillText("VOCÊ EM 2026", W / 2, 1086);
 
-    ctx.font = `148px ${FONT}`;
-    ctx.fillText(state.emoji || "✨", W / 2, 1185);
+    const photo = getPhoto(state);
+    if (photo) {
+      drawCircularPhoto(ctx, photo, W / 2, 1255, 92, "#00f59b", 7);
+      ctx.beginPath();
+      ctx.arc(W / 2 + 72, 1318, 36, 0, Math.PI * 2);
+      ctx.fillStyle = "#0b0816";
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#ffd166";
+      ctx.stroke();
+      ctx.font = `40px ${FONT}`;
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.emoji || "✨", W / 2 + 72, 1321);
+      ctx.textBaseline = "top";
+    } else {
+      ctx.font = `148px ${FONT}`;
+      ctx.fillText(state.emoji || "✨", W / 2, 1185);
+    }
 
     const palavra = (state.palavra || "Plot twist").trim();
-    const fitPal = fitFont(ctx, palavra.toUpperCase(), 860, 116, 52, 900, FONT, 2);
+    const fitPal = fitFont(ctx, palavra.toUpperCase(), 860, 112, 52, 900, FONT, 2);
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 ${fitPal.size}px ${FONT}`;
-    drawWrappedText(ctx, palavra.toUpperCase(), W / 2, 1380, 860, fitPal.size * 1.08, 2);
+    drawWrappedText(ctx, palavra.toUpperCase(), W / 2, 1388, 860, fitPal.size * 1.08, 2);
     ctx.restore();
 
     // Divisor central com manchete
@@ -1093,7 +1319,116 @@
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
   }
 
-  /* ==================== CARD 8: PREVISÃO 2027 ==================== */
+  /* ==================== CARD 8: ARQUÉTIPO DE 2026 ==================== */
+  function renderArquetipo(ctx, state, t) {
+    drawLinearBg(ctx, "#1e0836", "#7e22ce", "#db2777", 0.6);
+    drawBlob(ctx, 180, 340, 290, "#ffd166", 0.28, 3.6);
+    drawBlob(ctx, 900, 1400, 340, "#00f59b", 0.25, 1.1);
+    drawDots(ctx, 2626, 75, "#ffffff", 0.26);
+
+    const p1 = easeOutBack(clamp(t / 0.55, 0, 1));
+    const p2 = stageProgress(t, 0.18, 0.55);
+    const pBars = stageProgress(t, 0.28, 0.65);
+
+    const arch = computeArchetype(state);
+
+    drawTopTag(ctx, "ARQUÉTIPO DE 2026", "rgba(0,0,0,0.36)", "#ffd166");
+
+    // Card principal do arquétipo
+    ctx.save();
+    ctx.translate(W / 2, 650);
+    ctx.scale(0.84 + 0.16 * p1, 0.84 + 0.16 * p1);
+    ctx.translate(-W / 2, -650);
+
+    roundedRect(ctx, 92, 268, W - 184, 710, 48);
+    ctx.fillStyle = "rgba(11,8,22,0.58)";
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "rgba(255,209,102,0.75)";
+    ctx.stroke();
+
+    // Emblema com ícone
+    ctx.beginPath();
+    ctx.arc(W / 2, 430, 108, 0, Math.PI * 2);
+    const badgeG = ctx.createLinearGradient(W / 2 - 108, 322, W / 2 + 108, 538);
+    badgeG.addColorStop(0, "#ff2e93");
+    badgeG.addColorStop(1, "#ffd166");
+    ctx.fillStyle = badgeG;
+    ctx.fill();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `112px ${FONT}`;
+    ctx.fillText(arch.emoji, W / 2, 438);
+
+    // Selo categoria
+    ctx.fillStyle = "#00f59b";
+    ctx.font = `900 30px ${FONT}`;
+    ctx.textBaseline = "top";
+    ctx.fillText(arch.badge, W / 2, 574);
+
+    // Título do arquétipo
+    const fitTitle = fitFont(ctx, arch.title, W - 260, 74, 42, 900, FONT, 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 ${fitTitle.size}px ${FONT}`;
+    const titleLines = drawWrappedText(ctx, arch.title, W / 2, 628, W - 260, fitTitle.size * 1.12, 2);
+
+    // Descrição
+    const descY = 648 + titleLines * fitTitle.size * 1.12 + 18;
+    const fitDesc = fitFont(ctx, arch.desc, W - 280, 38, 28, 600, FONT, 3);
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.font = `600 ${fitDesc.size}px ${FONT}`;
+    drawWrappedText(ctx, arch.desc, W / 2, descY, W - 280, fitDesc.size * 1.24, 3);
+    ctx.restore();
+
+    // Barras de status
+    ctx.save();
+    ctx.globalAlpha = p2;
+    ctx.translate(0, (1 - p2) * 32);
+
+    roundedRect(ctx, 92, 1020, W - 184, 520, 44);
+    ctx.fillStyle = "rgba(11,8,22,0.52)";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#ffd166";
+    ctx.font = `800 30px ${FONT}`;
+    ctx.fillText("SEUS ATRIBUTOS DE 2026", 146, 1068);
+
+    const bx = 146;
+    const bw = W - 292;
+    let by = 1146;
+    arch.stats.forEach((st) => {
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `800 32px ${FONT}`;
+      ctx.textAlign = "left";
+      ctx.fillText(st.label, bx, by);
+      ctx.textAlign = "right";
+      ctx.fillStyle = st.color;
+      ctx.fillText(`${Math.round(st.value * pBars)}%`, bx + bw, by);
+
+      const trackY = by + 48;
+      roundedRect(ctx, bx, trackY, bw, 36, 18);
+      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.fill();
+
+      const fillW = Math.max(36, bw * (st.value / 100) * pBars);
+      roundedRect(ctx, bx, trackY, fillW, 36, 18);
+      ctx.fillStyle = st.color;
+      ctx.fill();
+
+      by += 126;
+    });
+    ctx.restore();
+
+    drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+  }
+
+  /* ==================== CARD 9: PREVISÃO 2027 ==================== */
   function renderPrevisao(ctx, state, t) {
     drawLinearBg(ctx, "#0f0524", "#4c1d95", "#be185d", 0.55);
     drawBlob(ctx, 540, 620, 320, "#a855f7", 0.36, 2.8);
@@ -1210,20 +1545,40 @@
     const p1 = stageProgress(t, 0.0, 0.5);
     const p2 = easeOutBack(clamp((t - 0.14) / 0.5, 0, 1));
 
-    // Cabeçalho com moldura
+    // Confete de celebração nas margens e no topo
+    drawConfetti(ctx, 2026 + hashString(state.nome || "2026"), 38, t);
+
+    // Cabeçalho com moldura (com foto circular opcional)
     ctx.save();
     ctx.globalAlpha = p1;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#00f59b";
     ctx.font = `900 34px ${FONT}`;
-    ctx.fillText("MEU 2026 WRAPPED", W / 2, 148);
+    ctx.fillText("MEU 2026 WRAPPED", W / 2, 138);
 
     const nome = (state.nome || "Você").trim();
-    const fitNome = fitFont(ctx, `${state.emoji || "✨"} ${nome}`, 900, 82, 46, 900, FONT, 1);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `900 ${fitNome.size}px ${FONT}`;
-    drawWrappedText(ctx, `${state.emoji || "✨"} ${nome}`, W / 2, 206, 900, fitNome.size * 1.1, 1);
+    const photo = getPhoto(state);
+    if (photo) {
+      const fitNome = fitFont(ctx, nome, 720, 74, 42, 900, FONT, 1);
+      ctx.font = `900 ${fitNome.size}px ${FONT}`;
+      const nw = ctx.measureText(nome).width;
+      const avatarR = 46;
+      const gapHeader = 26;
+      const totalW = avatarR * 2 + gapHeader + nw;
+      const startX = (W - totalW) / 2;
+      const centerY = 250;
+      drawCircularPhoto(ctx, photo, startX + avatarR, centerY, avatarR, "#00f59b", 5);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(nome, startX + avatarR * 2 + gapHeader, centerY + 2);
+    } else {
+      const fitNome = fitFont(ctx, `${state.emoji || "✨"} ${nome}`, 900, 82, 46, 900, FONT, 1);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `900 ${fitNome.size}px ${FONT}`;
+      drawWrappedText(ctx, `${state.emoji || "✨"} ${nome}`, W / 2, 206, 900, fitNome.size * 1.1, 1);
+    }
     ctx.restore();
 
     // Grade Bento compacta
@@ -1384,6 +1739,7 @@
       { id: "tempo", title: "Tempo de tela", render: renderTempo },
       { id: "comparacao", title: "2016 vs 2026", render: renderComparacao },
       { id: "natal", title: "Lista de Natal", render: renderNatal },
+      { id: "arquetipo", title: "Arquétipo de 2026", render: renderArquetipo },
       { id: "previsao", title: "Previsão 2027", render: renderPrevisao },
       { id: "resumo", title: "Resumo final", render: renderResumo }
     );

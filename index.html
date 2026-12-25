@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0816">
-  <meta name="description" content="Responda 10 perguntas rápidas, receba seu Wrapped de 2026 em cards animados e compartilhe antes da virada. Sem login, sem IA, nada sai do seu celular.">
+  <meta name="description" content="Responda perguntas rápidas, receba seu Wrapped de 2026 em cards animados com foto e som, e compartilhe antes da virada. Sem login, sem IA, nada sai do seu celular.">
   <meta property="og:title" content="Meu 2026 Wrapped ✨">
   <meta property="og:description" content="Seu 2026 em 1 minuto. Responde rapidinho e posta antes da virada!">
   <title>Meu 2026 Wrapped ✨</title>
@@ -64,7 +64,7 @@
             <div id="quiz-progress-fill" class="progress-fill"></div>
           </div>
         </div>
-        <span id="quiz-step-label" class="step-label">1/10</span>
+        <span id="quiz-step-label" class="step-label">1/11</span>
       </header>
 
       <main class="quiz-main">
@@ -91,6 +91,9 @@
               <span id="story-pause-pill" class="pause-pill hidden">Pausado</span>
             </div>
             <div class="story-meta-btns">
+              <button id="btn-toggle-sound" class="story-icon-btn" type="button" aria-label="Desativar som">
+                🔊
+              </button>
               <button id="btn-toggle-pause" class="story-icon-btn" type="button" aria-label="Pausar apresentação">
                 ⏸
               </button>
@@ -135,6 +138,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="audio.js"></script>
   <script src="cards.js"></script>
   <script src="app.js"></script>
 </body>
