@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0816">
+  <meta name="description" content="Responda 10 perguntas rápidas, receba seu Wrapped de 2026 em cards animados e compartilhe antes da virada. Sem login, sem IA, nada sai do seu celular.">
+  <meta property="og:title" content="Meu 2026 Wrapped ✨">
+  <meta property="og:description" content="Seu 2026 em 1 minuto. Responde rapidinho e posta antes da virada!">
+  <title>Meu 2026 Wrapped ✨</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff2e93'/%3E%3Cstop offset='50%25' stop-color='%237b2cff'/%3E%3Cstop offset='100%25' stop-color='%2300f59b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-size='32' font-weight='900' font-family='sans-serif' fill='%23fff'%3E26%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TELA 1: LANDING -->
+    <section id="screen-landing" class="screen active" aria-label="Início">
+      <div class="landing-bg" aria-hidden="true">
+        <span class="orb orb-1"></span>
+        <span class="orb orb-2"></span>
+        <span class="orb orb-3"></span>
+      </div>
+
+      <div class="landing-inner">
+        <div class="pill-badge" id="countdown-badge" aria-live="polite">
+          ⏳ Carregando contagem...
+        </div>
+
+        <div class="mini-deck" aria-hidden="true">
+          <div class="mini-card mc-1">2016<br>vs<br>2026</div>
+          <div class="mini-card mc-2">🎂<br>Bolo de<br>Conquistas</div>
+          <div class="mini-card mc-3">✨<br>Resumo<br>2026</div>
+        </div>
+
+        <h1 class="hero-title">Seu 2026 em 1&nbsp;minuto&nbsp;✨</h1>
+        <p class="hero-subtitle">
+          Responde rapidinho, recebe seu Wrapped e posta antes da virada.
+        </p>
+
+        <div class="landing-actions">
+          <button id="btn-start" class="btn-primary btn-xl" type="button">
+            Começar
+          </button>
+          <button id="btn-resume" class="btn-ghost hidden" type="button">
+            Continuar de onde parei
+          </button>
+        </div>
+
+        <p class="trust-line">
+          Sem login • Sem IA • Nada sai do seu celular
+        </p>
+      </div>
+    </section>
+
+    <!-- TELA 2: QUIZ -->
+    <section id="screen-quiz" class="screen" aria-label="Perguntas">
+      <header class="quiz-header">
+        <button id="btn-back" class="icon-btn" type="button" aria-label="Voltar">
+          ←
+        </button>
+        <div class="progress-wrap" aria-hidden="true">
+          <div class="progress-track">
+            <div id="quiz-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+        <span id="quiz-step-label" class="step-label">1/10</span>
+      </header>
+
+      <main class="quiz-main">
+        <div id="question-stage" class="question-stage"></div>
+      </main>
+
+      <footer class="quiz-footer">
+        <p id="quiz-error" class="quiz-error" role="alert"></p>
+        <button id="btn-next" class="btn-primary btn-lg" type="button">
+          Próxima
+        </button>
+      </footer>
+    </section>
+
+    <!-- TELA 3: STORY VIEWER -->
+    <section id="screen-story" class="screen" aria-label="Seu 2026 Wrapped">
+      <div class="story-frame">
+        <!-- Barra de progresso dos stories -->
+        <div class="story-top">
+          <div id="story-progress-bars" class="story-bars" role="tablist" aria-label="Cards"></div>
+          <div class="story-meta">
+            <div class="story-meta-left">
+              <span id="story-card-title" class="story-card-title">Abertura</span>
+              <span id="story-pause-pill" class="pause-pill hidden">Pausado</span>
+            </div>
+            <div class="story-meta-btns">
+              <button id="btn-toggle-pause" class="story-icon-btn" type="button" aria-label="Pausar apresentação">
+                ⏸
+              </button>
+              <button id="btn-story-close" class="story-icon-btn" type="button" aria-label="Editar respostas">
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Palco do card (9:16 inteiro, sem corte) -->
+        <div class="story-stage">
+          <canvas id="story-canvas" width="1080" height="1920" aria-label="Card do seu 2026 Wrapped"></canvas>
+          <div id="story-tap-layer" class="story-tap-layer" aria-hidden="true"></div>
+        </div>
+
+        <!-- Botões de ação -->
+        <div class="story-actions">
+          <div class="story-actions-row">
+            <button id="btn-save-card" class="action-btn action-primary" type="button">
+              ⬇ Salvar card
+            </button>
+            <button id="btn-share-card" class="action-btn action-accent" type="button">
+              📤 Compartilhar
+            </button>
+          </div>
+          <div class="story-actions-row secondary-row">
+            <button id="btn-download-all" class="action-btn action-ghost" type="button">
+              Baixar todos
+            </button>
+            <button id="btn-copy-link" class="action-btn action-ghost" type="button">
+              Copiar link
+            </button>
+            <button id="btn-restart" class="action-btn action-ghost" type="button">
+              Refazer
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="cards.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
