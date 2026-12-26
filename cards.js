@@ -1,4 +1,4 @@
-/* Meu 2026 Wrapped — Renderizadores de cards 1080x1920 em Canvas 2D */
+/* Meu 2026 Wrapped — Renderizadores editoriais 1080x1920 em Canvas 2D */
 (function () {
   "use strict";
 
@@ -7,6 +7,19 @@
   const H = 1920;
   const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
   const RETRO_FONT = '"Comic Sans MS", "Segoe Print", "Bradley Hand", cursive, ' + FONT;
+
+  const CARD_GLOWS = {
+    abertura: ["rgba(255,46,147,0.44)", "rgba(0,245,155,0.34)"],
+    palavra: ["rgba(200,255,0,0.32)", "rgba(124,58,237,0.46)"],
+    bolo: ["rgba(255,112,67,0.42)", "rgba(184,29,120,0.4)"],
+    musica: ["rgba(0,245,155,0.36)", "rgba(37,99,235,0.44)"],
+    tempo: ["rgba(56,189,248,0.42)", "rgba(255,46,147,0.34)"],
+    comparacao: ["rgba(224,195,252,0.4)", "rgba(0,245,155,0.36)"],
+    natal: ["rgba(239,68,68,0.36)", "rgba(34,197,94,0.34)"],
+    arquetipo: ["rgba(255,209,102,0.38)", "rgba(219,39,119,0.42)"],
+    previsao: ["rgba(168,85,247,0.44)", "rgba(253,224,71,0.32)"],
+    resumo: ["rgba(255,46,147,0.4)", "rgba(0,245,155,0.38)"]
+  };
 
   const PREVISOES_2027 = [
     "Em março você vai finalmente responder aquele áudio de 7 minutos.",
@@ -27,7 +40,43 @@
     "2027 vai te devolver em dobro toda a paciência que você gastou em 2026."
   ];
 
-  /* ==================== HELPERS ==================== */
+  /* ==================== HELPERS & PRIMITIVES ==================== */
+  let cachedGrainCanvas = null;
+
+  function getGrainPattern(ctx) {
+    if (!cachedGrainCanvas) {
+      const size = 140;
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      const img = g.createImageData(size, size);
+      const data = img.data;
+      let s = 20261225;
+      for (let i = 0; i < data.length; i += 4) {
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+        const v = (s >>> 24) & 255;
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+        data[i + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+      cachedGrainCanvas = c;
+    }
+    return ctx.createPattern(cachedGrainCanvas, "repeat");
+  }
+
+  function applyGrain(ctx, alpha) {
+    const pat = getGrainPattern(ctx);
+    if (!pat) return;
+    ctx.save();
+    ctx.globalAlpha = alpha == null ? 0.042 : alpha;
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
   }
@@ -67,6 +116,100 @@
     ctx.arcTo(x, y + h, x, y, radius);
     ctx.arcTo(x, y, x + w, y, radius);
     ctx.closePath();
+  }
+
+  function drawMeshBg(ctx, c1, c2, c3, orbs, angleRad) {
+    const a = angleRad == null ? Math.PI * 0.38 : angleRad;
+    const dx = Math.cos(a) * W;
+    const dy = Math.sin(a) * H;
+    const grad = ctx.createLinearGradient(W / 2 - dx / 2, H / 2 - dy / 2, W / 2 + dx / 2, H / 2 + dy / 2);
+    grad.addColorStop(0, c1);
+    if (c3) {
+      grad.addColorStop(0.52, c2);
+      grad.addColorStop(1, c3);
+    } else {
+      grad.addColorStop(1, c2);
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    if (Array.isArray(orbs)) {
+      orbs.forEach((o) => {
+        const rg = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+        rg.addColorStop(0, o.color);
+        rg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.save();
+        ctx.globalAlpha = o.alpha == null ? 0.5 : o.alpha;
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      });
+    }
+  }
+
+  function drawGlassPanel(ctx, x, y, w, h, r, opts) {
+    const o = opts || {};
+    ctx.save();
+    if (o.shadow !== false) {
+      ctx.shadowColor = o.shadowColor || "rgba(0,0,0,0.42)";
+      ctx.shadowBlur = o.shadowBlur || 42;
+      ctx.shadowOffsetY = o.shadowY || 18;
+    }
+    roundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = o.fill || "rgba(10, 8, 22, 0.52)";
+    ctx.fill();
+    ctx.restore();
+
+    // Brilho superior sutil interno
+    ctx.save();
+    roundedRect(ctx, x, y, w, h, r);
+    ctx.clip();
+    const sheen = ctx.createLinearGradient(0, y, 0, y + Math.min(h * 0.45, 220));
+    sheen.addColorStop(0, o.sheen || "rgba(255,255,255,0.12)");
+    sheen.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+
+    // Borda fina
+    ctx.save();
+    roundedRect(ctx, x, y, w, h, r);
+    ctx.lineWidth = o.lineWidth || 2.5;
+    ctx.strokeStyle = o.stroke || "rgba(255,255,255,0.22)";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCornerMarks(ctx, color) {
+    const c = color || "rgba(255,255,255,0.42)";
+    const m = 58;
+    const len = 14;
+    ctx.save();
+    ctx.strokeStyle = c;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+
+    const pts = [
+      [m, 84],
+      [W - m, 84],
+      [m, H - 84],
+      [W - m, H - 84]
+    ];
+    pts.forEach(([px, py]) => {
+      ctx.beginPath();
+      ctx.moveTo(px - len / 2, py);
+      ctx.lineTo(px + len / 2, py);
+      ctx.moveTo(px, py - len / 2);
+      ctx.lineTo(px, py + len / 2);
+      ctx.stroke();
+    });
+
+    ctx.fillStyle = c;
+    ctx.font = `800 22px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("EDIÇÃO 2026", W / 2, 84);
+    ctx.restore();
   }
 
   function breakLongWord(ctx, word, maxWidth) {
@@ -149,47 +292,13 @@
     return { size: minSize, lines: wrapLines(ctx, clean, maxWidth) };
   }
 
-  function drawLinearBg(ctx, c1, c2, c3, angleRad) {
-    const a = angleRad == null ? Math.PI * 0.35 : angleRad;
-    const dx = Math.cos(a) * W;
-    const dy = Math.sin(a) * H;
-    const grad = ctx.createLinearGradient(W / 2 - dx / 2, H / 2 - dy / 2, W / 2 + dx / 2, H / 2 + dy / 2);
-    grad.addColorStop(0, c1);
-    if (c3) {
-      grad.addColorStop(0.5, c2);
-      grad.addColorStop(1, c3);
-    } else {
-      grad.addColorStop(1, c2);
-    }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-  }
-
-  function drawBlob(ctx, cx, cy, r, color, alpha, seed) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    const steps = 28;
-    for (let i = 0; i <= steps; i++) {
-      const ang = (i / steps) * Math.PI * 2;
-      const wobble = 1 + 0.14 * Math.sin(ang * 3 + seed) + 0.08 * Math.cos(ang * 5 - seed * 1.7);
-      const px = cx + Math.cos(ang) * r * wobble;
-      const py = cy + Math.sin(ang) * r * wobble;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawDots(ctx, seed, count, color, alpha, areaTop, areaHeight) {
+  function drawDots(ctx, seed, count, color, alpha, areaTop, areaHeight, maxR) {
     ctx.save();
     ctx.fillStyle = color;
     ctx.globalAlpha = alpha;
     const top = areaTop || 0;
     const ah = areaHeight || H;
+    const mr = maxR || 5.5;
     let s = seed >>> 0;
     function rnd() {
       s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -198,7 +307,7 @@
     for (let i = 0; i < count; i++) {
       const x = rnd() * W;
       const y = top + rnd() * ah;
-      const r = 2 + rnd() * 6;
+      const r = 1.6 + rnd() * mr;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -209,42 +318,49 @@
   function drawSparkle(ctx, x, y, size, color, alpha) {
     ctx.save();
     ctx.translate(x, y);
-    ctx.globalAlpha = alpha == null ? 0.9 : alpha;
+    ctx.globalAlpha = alpha == null ? 0.92 : alpha;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -size);
-    ctx.quadraticCurveTo(size * 0.18, -size * 0.18, size, 0);
-    ctx.quadraticCurveTo(size * 0.18, size * 0.18, 0, size);
-    ctx.quadraticCurveTo(-size * 0.18, size * 0.18, -size, 0);
-    ctx.quadraticCurveTo(-size * 0.18, -size * 0.18, 0, -size);
+    ctx.quadraticCurveTo(size * 0.16, -size * 0.16, size, 0);
+    ctx.quadraticCurveTo(size * 0.16, size * 0.16, 0, size);
+    ctx.quadraticCurveTo(-size * 0.16, size * 0.16, -size, 0);
+    ctx.quadraticCurveTo(-size * 0.16, -size * 0.16, 0, -size);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
-  function drawTopTag(ctx, label, bg, fg) {
+  function drawTopTag(ctx, label, bg, fg, borderColor) {
     ctx.save();
-    ctx.font = `800 32px ${FONT}`;
+    ctx.font = `800 28px ${FONT}`;
     const tw = ctx.measureText(label).width;
     const pw = tw + 68;
-    const ph = 66;
+    const ph = 58;
     const px = (W - pw) / 2;
-    const py = 148;
-    roundedRect(ctx, px, py, pw, ph, 33);
-    ctx.fillStyle = bg || "rgba(0,0,0,0.28)";
+    const py = 140;
+    roundedRect(ctx, px, py, pw, ph, 29);
+    ctx.fillStyle = bg || "rgba(8,6,18,0.44)";
     ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = borderColor || "rgba(255,255,255,0.22)";
+    ctx.stroke();
+
     ctx.fillStyle = fg || "#ffffff";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, W / 2, py + ph / 2 + 2);
+    ctx.fillText(label, W / 2, py + ph / 2 + 1);
     ctx.restore();
   }
 
   function drawFooter(ctx, color, muted) {
     ctx.save();
-    // Fica acima da área segura dos botões no Story viewer
-    const y = 1690;
-    ctx.strokeStyle = muted || "rgba(255,255,255,0.25)";
+    const y = 1712;
+    const lineGrad = ctx.createLinearGradient(140, 0, W - 140, 0);
+    lineGrad.addColorStop(0, "rgba(255,255,255,0)");
+    lineGrad.addColorStop(0.5, muted || "rgba(255,255,255,0.34)");
+    lineGrad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.strokeStyle = lineGrad;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(140, y - 34);
@@ -254,12 +370,12 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = color || "#ffffff";
-    ctx.font = `800 32px ${FONT}`;
+    ctx.font = `800 30px ${FONT}`;
     ctx.fillText("meu2026wrapped • faça o seu", W / 2, y);
 
-    ctx.fillStyle = muted || "rgba(255,255,255,0.75)";
-    ctx.font = `700 26px ${FONT}`;
-    ctx.fillText(SITE_URL, W / 2, y + 44);
+    ctx.fillStyle = muted || "rgba(255,255,255,0.72)";
+    ctx.font = `700 24px ${FONT}`;
+    ctx.fillText(SITE_URL, W / 2, y + 40);
     ctx.restore();
   }
 
@@ -326,20 +442,19 @@
     const p = easeOutCubic(clamp(t, 0, 1));
     ctx.save();
     for (let i = 0; i < count; i++) {
-      // Concentra confetes nas bordas e no topo pra não atrapalhar leitura
       const zone = i % 3;
       let x = rnd() * W;
-      let y = rnd() * 210;
+      let y = rnd() * 200;
       if (zone === 1) {
-        x = 18 + rnd() * 68;
-        y = 110 + rnd() * 1480;
+        x = 18 + rnd() * 64;
+        y = 110 + rnd() * 1490;
       } else if (zone === 2) {
-        x = W - 86 + rnd() * 68;
-        y = 110 + rnd() * 1480;
+        x = W - 82 + rnd() * 64;
+        y = 110 + rnd() * 1490;
       }
       const rot = rnd() * Math.PI * 2 + (1 - p) * 1.4;
-      const cw = 12 + rnd() * 16;
-      const ch = 6 + rnd() * 8;
+      const cw = 11 + rnd() * 15;
+      const ch = 6 + rnd() * 7;
       const dropY = y - (1 - p) * (40 + rnd() * 90);
       ctx.save();
       ctx.globalAlpha = (0.55 + rnd() * 0.4) * p;
@@ -348,7 +463,7 @@
       ctx.fillStyle = colors[i % colors.length];
       if (i % 4 === 0) {
         ctx.beginPath();
-        ctx.arc(0, 0, ch * 0.9, 0, Math.PI * 2);
+        ctx.arc(0, 0, ch * 0.85, 0, Math.PI * 2);
         ctx.fill();
       } else {
         roundedRect(ctx, -cw / 2, -ch / 2, cw, ch, 3);
@@ -434,9 +549,9 @@
     return {
       ...arch,
       stats: [
-        { label: "CAOS", value: chaos, color: "#ff2e93" },
-        { label: "RESISTÊNCIA", value: resilience, color: "#00f59b" },
-        { label: "MAIN CHARACTER", value: mainChar, color: "#ffd166" }
+        { label: "CAOS", value: chaos, c1: "#ff2e93", c2: "#ff7a18" },
+        { label: "RESISTÊNCIA", value: resilience, c1: "#00f59b", c2: "#22d3ee" },
+        { label: "MAIN CHARACTER", value: mainChar, c1: "#ffd166", c2: "#ff5ca8" }
       ]
     };
   }
@@ -455,44 +570,81 @@
 
   /* ==================== CARD 1: ABERTURA ==================== */
   function renderAbertura(ctx, state, t) {
-    drawLinearBg(ctx, "#23074d", "#a61c82", "#ff6a00", 0.65);
-    drawBlob(ctx, 180, 360, 300, "#ff2e93", 0.42, 1.2);
-    drawBlob(ctx, 900, 1460, 340, "#00f59b", 0.28, 3.7);
-    drawBlob(ctx, 930, 420, 200, "#ffd166", 0.35, 2.4);
-    drawDots(ctx, 2026, 70, "#ffffff", 0.25);
+    drawMeshBg(ctx, "#14052e", "#3d0c5c", "#0f0720", [
+      { x: 180, y: 340, r: 620, color: "#ff2e93", alpha: 0.56 },
+      { x: 920, y: 1440, r: 680, color: "#00f59b", alpha: 0.38 },
+      { x: 920, y: 420, r: 460, color: "#ff7a18", alpha: 0.48 }
+    ]);
+    drawDots(ctx, 2026, 65, "#ffffff", 0.22, 0, H, 3.5);
+
+    // Marca d'água "2026" vazada ao fundo
+    ctx.save();
+    ctx.font = `900 420px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.strokeText("2026", W / 2, 690);
+    ctx.restore();
 
     const p1 = stageProgress(t, 0.0, 0.55);
     const p2 = easeOutBack(clamp((t - 0.12) / 0.55, 0, 1));
     const p3 = stageProgress(t, 0.25, 0.55);
 
-    drawTopTag(ctx, "RETROSPECTIVA 2026", "rgba(0,0,0,0.32)", "#00f59b");
+    drawCornerMarks(ctx, "rgba(255,255,255,0.45)");
+    drawTopTag(ctx, "RETROSPECTIVA 2026", "rgba(10,6,22,0.52)", "#00f59b", "rgba(0,245,155,0.45)");
 
-    // Anel decorativo + foto (se houver) ou emoji gigante
+    // Anel orbital + foto ou emoji gigante
     const photo = getPhoto(state);
     ctx.save();
-    ctx.translate(W / 2, 700);
-    ctx.scale(0.55 + 0.45 * p2, 0.55 + 0.45 * p2);
+    ctx.translate(W / 2, 690);
+    ctx.scale(0.6 + 0.4 * p2, 0.6 + 0.4 * p2);
     ctx.globalAlpha = p1;
 
+    // Halo difuso
+    const halo = ctx.createRadialGradient(0, 0, 160, 0, 0, 340);
+    halo.addColorStop(0, "rgba(0,245,155,0.28)");
+    halo.addColorStop(1, "rgba(0,245,155,0)");
+    ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(0, 0, 232, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.arc(0, 0, 340, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+
+    // Anel tracejado externo
+    ctx.save();
+    ctx.setLineDash([16, 18]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 294, 0, Math.PI * 2);
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "rgba(255,255,255,0.34)";
+    ctx.stroke();
+    ctx.restore();
+
+    // Arco neon
+    ctx.beginPath();
+    ctx.arc(0, 0, 256, -Math.PI * 0.75, Math.PI * 0.65);
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    const arcG = ctx.createLinearGradient(-256, -256, 256, 256);
+    arcG.addColorStop(0, "#00f59b");
+    arcG.addColorStop(0.5, "#38bdf8");
+    arcG.addColorStop(1, "#ff2e93");
+    ctx.strokeStyle = arcG;
     ctx.stroke();
 
+    // Disco de vidro central
     ctx.beginPath();
-    ctx.arc(0, 0, 276, 0, Math.PI * 1.4);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = "#00f59b";
+    ctx.arc(0, 0, 224, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.1)";
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
     ctx.stroke();
 
     if (photo) {
-      drawCircularPhoto(ctx, photo, 0, 0, 214, "#ffffff", 8);
-      // Badge flutuante com emoji
+      drawCircularPhoto(ctx, photo, 0, 0, 212, "#ffffff", 7);
       ctx.beginPath();
-      ctx.arc(165, 155, 68, 0, Math.PI * 2);
+      ctx.arc(164, 154, 68, 0, Math.PI * 2);
       ctx.fillStyle = "#0b0816";
       ctx.fill();
       ctx.lineWidth = 6;
@@ -501,61 +653,76 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `76px ${FONT}`;
-      ctx.fillText(state.emoji || "✨", 165, 160);
+      ctx.fillText(state.emoji || "✨", 164, 159);
     } else {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = `240px ${FONT}`;
-      ctx.fillText(state.emoji || "✨", 0, 18);
+      ctx.font = `232px ${FONT}`;
+      ctx.fillText(state.emoji || "✨", 0, 16);
     }
     ctx.restore();
 
-    drawSparkle(ctx, 210, 560, 42, "#ffd166", p3);
-    drawSparkle(ctx, 880, 770, 52, "#00f59b", p3);
-    drawSparkle(ctx, 810, 490, 28, "#ffffff", p3);
+    drawSparkle(ctx, 200, 520, 38, "#ffd166", p3);
+    drawSparkle(ctx, 886, 760, 48, "#00f59b", p3);
+    drawSparkle(ctx, 815, 455, 24, "#ffffff", p3);
 
-    // Nome + título
+    // Nome + título com sombra editorial
     ctx.save();
-    ctx.translate(0, (1 - p3) * 55);
+    ctx.translate(0, (1 - p3) * 50);
     ctx.globalAlpha = p3;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
+    ctx.shadowColor = "rgba(0,0,0,0.38)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
 
     const nome = (state.nome || "Você").trim();
     const fitNome = fitFont(ctx, nome + ",", 900, 114, 42, 900, FONT, 2);
     ctx.fillStyle = "#00f59b";
     ctx.font = `900 ${fitNome.size}px ${FONT}`;
     const lineH = fitNome.size * 1.12;
-    const nomeY = 1045;
+    const nomeY = 1055;
     const drawnNome = drawWrappedText(ctx, nome + ",", W / 2, nomeY, 900, lineH, 2);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 96px ${FONT}`;
-    const headlineY = nomeY + drawnNome * lineH + 22;
+    const headlineY = nomeY + drawnNome * lineH + 20;
     const drawnHead = drawWrappedText(ctx, "seu 2026 chegou.", W / 2, headlineY, 900, 108, 2);
 
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
-    ctx.font = `600 40px ${FONT}`;
-    drawWrappedText(ctx, "100% você • zero IA • pronto pra postar", W / 2, headlineY + drawnHead * 108 + 56, 860, 54, 2);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    const pillY = headlineY + drawnHead * 108 + 52;
+    drawGlassPanel(ctx, 175, pillY, W - 350, 78, 39, {
+      fill: "rgba(10,6,22,0.42)",
+      stroke: "rgba(255,255,255,0.22)",
+      shadow: false
+    });
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.font = `700 32px ${FONT}`;
+    ctx.textBaseline = "middle";
+    ctx.fillText("100% você  •  zero IA  •  pronto pra postar", W / 2, pillY + 40);
     ctx.restore();
 
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.72)");
+    applyGrain(ctx, 0.045);
   }
 
   /* ==================== CARD 2: PALAVRA DO ANO ==================== */
   function renderPalavra(ctx, state, t) {
-    drawLinearBg(ctx, "#042f2e", "#10b981", "#7c3aed", 0.9);
-    drawBlob(ctx, 900, 320, 360, "#c8ff00", 0.32, 4.1);
-    drawBlob(ctx, 140, 1480, 380, "#ec4899", 0.32, 2.2);
+    drawMeshBg(ctx, "#031b1a", "#064e3b", "#2e1065", [
+      { x: 900, y: 310, r: 640, color: "#c8ff00", alpha: 0.34 },
+      { x: 140, y: 1480, r: 680, color: "#ec4899", alpha: 0.36 },
+      { x: 540, y: 880, r: 520, color: "#10b981", alpha: 0.25 }
+    ], 0.9);
 
-    // Linhas diagonais estilo Wrapped
+    // Linhas diagonais sutis
     ctx.save();
-    ctx.strokeStyle = "rgba(255,255,255,0.12)";
-    ctx.lineWidth = 28;
-    for (let i = -3; i < 8; i++) {
+    ctx.strokeStyle = "rgba(255,255,255,0.065)";
+    ctx.lineWidth = 22;
+    for (let i = -3; i < 9; i++) {
       ctx.beginPath();
-      ctx.moveTo(-200, i * 280);
-      ctx.lineTo(W + 200, i * 280 - 420);
+      ctx.moveTo(-200, i * 260);
+      ctx.lineTo(W + 200, i * 260 - 420);
       ctx.stroke();
     }
     ctx.restore();
@@ -564,24 +731,47 @@
     const p2 = easeOutBack(clamp((t - 0.14) / 0.55, 0, 1));
     const p3 = stageProgress(t, 0.32, 0.5);
 
-    drawTopTag(ctx, "2026 EM UMA PALAVRA", "rgba(11,8,22,0.55)", "#c8ff00");
+    drawCornerMarks(ctx, "rgba(200,255,0,0.48)");
+    drawTopTag(ctx, "2026 EM UMA PALAVRA", "rgba(9,11,20,0.62)", "#c8ff00", "rgba(200,255,0,0.45)");
 
-    // Cartão diagonal de fundo da palavra
     const palavra = (state.palavra || "Plot twist").trim().toUpperCase();
+    const fitEcho = fitFont(ctx, palavra, 920, 162, 56, 900, FONT, 1);
+
+    // Eco cinético acima e abaixo
+    ctx.save();
+    ctx.globalAlpha = p1 * 0.22;
+    ctx.translate(W / 2, 860);
+    ctx.rotate(-0.055);
+    ctx.font = `900 ${fitEcho.size}px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#c8ff00";
+    ctx.strokeText(palavra, 0, -355);
+    ctx.strokeText(palavra, 0, 355);
+    ctx.restore();
+
+    // Pôster diagonal central
     ctx.save();
     ctx.translate(W / 2, 860);
-    ctx.rotate(-0.06);
-    ctx.scale(0.8 + 0.2 * p2, 0.8 + 0.2 * p2);
+    ctx.rotate(-0.055);
+    ctx.scale(0.82 + 0.18 * p2, 0.82 + 0.18 * p2);
     ctx.globalAlpha = p1;
 
-    roundedRect(ctx, -470, -250, 940, 500, 56);
-    ctx.fillStyle = "#0b0816";
+    // Sombra neon offset
+    roundedRect(ctx, -460, -228, 940, 480, 56);
+    ctx.fillStyle = "rgba(200,255,0,0.22)";
     ctx.fill();
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = "#c8ff00";
-    ctx.stroke();
 
-    const fit = fitFont(ctx, palavra, 840, 168, 60, 900, FONT, 2);
+    drawGlassPanel(ctx, -472, -242, 944, 484, 56, {
+      fill: "#090713",
+      stroke: "#c8ff00",
+      lineWidth: 9,
+      sheen: "rgba(200,255,0,0.08)",
+      shadowBlur: 60
+    });
+
+    const fit = fitFont(ctx, palavra, 840, 168, 58, 900, FONT, 2);
     ctx.fillStyle = "#c8ff00";
     ctx.font = `900 ${fit.size}px ${FONT}`;
     ctx.textAlign = "center";
@@ -591,40 +781,53 @@
     drawWrappedText(ctx, palavra, 0, -totalH / 2 + 8, 840, lh, 2);
     ctx.restore();
 
-    // Linha irônica
+    // Frase irônica + sticker
     ctx.save();
     ctx.globalAlpha = p3;
-    ctx.translate(0, (1 - p3) * 40);
+    ctx.translate(0, (1 - p3) * 38);
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#ffffff";
-    ctx.font = `800 54px ${FONT}`;
-    drawWrappedText(ctx, "“acho que não fiz muita coisa este ano…”", W / 2, 1270, 880, 68, 2);
+    ctx.font = `800 50px ${FONT}`;
+    drawWrappedText(ctx, "“acho que não fiz muita coisa este ano…”", W / 2, 1300, 880, 64, 2);
 
-    roundedRect(ctx, W / 2 - 200, 1450, 400, 88, 44);
-    ctx.fillStyle = "#ff2e93";
+    ctx.translate(W / 2, 1506);
+    ctx.rotate(0.035);
+    roundedRect(ctx, -205, -46, 410, 92, 46);
+    const stG = ctx.createLinearGradient(-205, 0, 205, 0);
+    stG.addColorStop(0, "#ff2e93");
+    stG.addColorStop(1, "#ff7a18");
+    ctx.fillStyle = stG;
     ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 44px ${FONT}`;
     ctx.textBaseline = "middle";
-    ctx.fillText("mentira 👇", W / 2, 1495);
+    ctx.fillText("mentira 👇", 0, 3);
     ctx.restore();
 
-    drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+    drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.72)");
+    applyGrain(ctx, 0.04);
   }
 
   /* ==================== CARD 3: BOLO DE CONQUISTAS ==================== */
   function renderBolo(ctx, state, t, now) {
-    drawLinearBg(ctx, "#2e0854", "#b81d78", "#ff6d3a", 0.55);
-    drawBlob(ctx, 180, 310, 260, "#ffd166", 0.25, 0.9);
-    drawBlob(ctx, 900, 1250, 300, "#7b2cff", 0.35, 3.1);
-    drawDots(ctx, 777, 65, "#fff3b0", 0.28);
+    drawMeshBg(ctx, "#1e0538", "#7c1659", "#3b0f2c", [
+      { x: 180, y: 310, r: 580, color: "#ffd166", alpha: 0.3 },
+      { x: 880, y: 900, r: 620, color: "#ff2e93", alpha: 0.42 },
+      { x: 540, y: 1520, r: 640, color: "#ff6d3a", alpha: 0.42 }
+    ], 0.58);
+    drawDots(ctx, 777, 60, "#fff3b0", 0.28, 0, H, 3.8);
 
     const conquistas = Array.isArray(state.conquistas) ? state.conquistas.filter(Boolean).slice(0, 5) : [];
     const pCake = easeOutBack(clamp(t / 0.55, 0, 1));
     const pList = stageProgress(t, 0.25, 0.55);
 
-    drawTopTag(ctx, "BOLO DE CONQUISTAS", "rgba(0,0,0,0.34)", "#ffd166");
+    drawCornerMarks(ctx, "rgba(255,209,102,0.5)");
+    drawTopTag(ctx, "BOLO DE CONQUISTAS", "rgba(12,6,22,0.5)", "#ffd166", "rgba(255,209,102,0.45)");
 
     ctx.save();
     ctx.textAlign = "center";
@@ -632,73 +835,106 @@
     const cakeHeadline = conquistas.length > 0
       ? `${conquistas.length} vela${conquistas.length > 1 ? "s" : ""} acesa${conquistas.length > 1 ? "s" : ""} em 2026`
       : "Sobreviveu. Isso já conta!";
-    const fitCakeHead = fitFont(ctx, cakeHeadline, 900, 66, 46, 900, FONT, 1);
+    const fitCakeHead = fitFont(ctx, cakeHeadline, 900, 68, 46, 900, FONT, 1);
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 ${fitCakeHead.size}px ${FONT}`;
-    drawWrappedText(ctx, cakeHeadline, W / 2, 260, 900, fitCakeHead.size * 1.15, 1);
+    ctx.shadowColor = "rgba(0,0,0,0.35)";
+    ctx.shadowBlur = 18;
+    drawWrappedText(ctx, cakeHeadline, W / 2, 244, 900, fitCakeHead.size * 1.15, 1);
     ctx.restore();
 
-    // Desenho do bolo
+    // Bolo 3D sombreado
     const cakeCx = W / 2;
-    const cakeBaseY = 930;
+    const cakeBaseY = 928;
     const candleCount = Math.max(1, conquistas.length);
     const flicker = t < 0.99 ? Math.sin((now || 0) * 0.015) : 0;
 
     ctx.save();
     ctx.translate(cakeCx, cakeBaseY);
-    ctx.scale(0.7 + 0.3 * pCake, 0.7 + 0.3 * pCake);
+    ctx.scale(0.72 + 0.28 * pCake, 0.72 + 0.28 * pCake);
     ctx.translate(-cakeCx, -cakeBaseY);
 
-    // Prato
+    // Luz quente das velas atrás do bolo
+    const ambientLight = ctx.createRadialGradient(cakeCx, cakeBaseY - 470, 20, cakeCx, cakeBaseY - 420, 380);
+    ambientLight.addColorStop(0, "rgba(255,220,115,0.38)");
+    ambientLight.addColorStop(1, "rgba(255,165,0,0)");
+    ctx.fillStyle = ambientLight;
     ctx.beginPath();
-    ctx.ellipse(cakeCx, cakeBaseY + 14, 385, 52, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.arc(cakeCx, cakeBaseY - 420, 380, 0, Math.PI * 2);
     ctx.fill();
 
+    // Prato com profundidade
     ctx.beginPath();
-    ctx.ellipse(cakeCx, cakeBaseY, 370, 46, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#fff8ee";
+    ctx.ellipse(cakeCx, cakeBaseY + 18, 392, 54, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.34)";
     ctx.fill();
 
-    // Camada inferior
-    roundedRect(ctx, cakeCx - 290, cakeBaseY - 190, 580, 190, 28);
-    ctx.fillStyle = "#5c2a4d";
+    const plateG = ctx.createLinearGradient(cakeCx - 375, 0, cakeCx + 375, 0);
+    plateG.addColorStop(0, "#e5dcd3");
+    plateG.addColorStop(0.5, "#ffffff");
+    plateG.addColorStop(1, "#dfd3c8");
+    ctx.beginPath();
+    ctx.ellipse(cakeCx, cakeBaseY, 376, 46, 0, 0, Math.PI * 2);
+    ctx.fillStyle = plateG;
     ctx.fill();
 
-    // Faixa de recheio
+    // Camada inferior com gradiente cilíndrico
+    const tier1G = ctx.createLinearGradient(cakeCx - 290, 0, cakeCx + 290, 0);
+    tier1G.addColorStop(0, "#3b1734");
+    tier1G.addColorStop(0.35, "#743462");
+    tier1G.addColorStop(0.65, "#5c254e");
+    tier1G.addColorStop(1, "#2f1128");
+    roundedRect(ctx, cakeCx - 290, cakeBaseY - 190, 580, 190, 30);
+    ctx.fillStyle = tier1G;
+    ctx.fill();
+
+    // Recheio brilhante
     ctx.fillStyle = "#ff85b3";
-    ctx.fillRect(cakeCx - 290, cakeBaseY - 108, 580, 26);
+    ctx.fillRect(cakeCx - 290, cakeBaseY - 108, 580, 24);
+    ctx.fillStyle = "rgba(255,255,255,0.28)";
+    ctx.fillRect(cakeCx - 290, cakeBaseY - 108, 580, 6);
 
-    // Cobertura inferior escorrendo
-    ctx.fillStyle = "#ffe5ec";
-    roundedRect(ctx, cakeCx - 296, cakeBaseY - 205, 592, 48, 24);
+    // Cobertura inferior
+    const drip1G = ctx.createLinearGradient(cakeCx - 296, 0, cakeCx + 296, 0);
+    drip1G.addColorStop(0, "#f9d5e0");
+    drip1G.addColorStop(0.45, "#fff4f7");
+    drip1G.addColorStop(1, "#ecc0ce");
+    ctx.fillStyle = drip1G;
+    roundedRect(ctx, cakeCx - 296, cakeBaseY - 206, 592, 50, 25);
     ctx.fill();
-    const drips1 = [-230, -150, -65, 25, 115, 200, 255];
-    drips1.forEach((dx, i) => {
+    [-230, -150, -65, 25, 115, 200, 255].forEach((dx, i) => {
       const dh = 42 + ((i * 23) % 44);
       roundedRect(ctx, cakeCx + dx - 18, cakeBaseY - 180, 36, dh, 18);
       ctx.fill();
     });
 
-    // Camada superior
+    // Camada superior cilíndrica
+    const tier2G = ctx.createLinearGradient(cakeCx - 210, 0, cakeCx + 210, 0);
+    tier2G.addColorStop(0, "#d86b92");
+    tier2G.addColorStop(0.35, "#ffadc9");
+    tier2G.addColorStop(0.7, "#ee86ac");
+    tier2G.addColorStop(1, "#c2587e");
     roundedRect(ctx, cakeCx - 210, cakeBaseY - 340, 420, 150, 26);
-    ctx.fillStyle = "#f48fb1";
+    ctx.fillStyle = tier2G;
     ctx.fill();
 
-    // Cobertura branca superior
-    ctx.fillStyle = "#ffffff";
+    // Cobertura branca superior + reflexo da vela
+    const drip2G = ctx.createLinearGradient(cakeCx - 216, 0, cakeCx + 216, 0);
+    drip2G.addColorStop(0, "#ece7e2");
+    drip2G.addColorStop(0.5, "#ffffff");
+    drip2G.addColorStop(1, "#e5dcd5");
+    ctx.fillStyle = drip2G;
     roundedRect(ctx, cakeCx - 216, cakeBaseY - 356, 432, 46, 23);
     ctx.fill();
-    const drips2 = [-165, -90, -10, 75, 150];
-    drips2.forEach((dx, i) => {
+    [-165, -90, -10, 75, 150].forEach((dx, i) => {
       const dh = 36 + ((i * 19) % 36);
       roundedRect(ctx, cakeCx + dx - 15, cakeBaseY - 332, 30, dh, 15);
       ctx.fill();
     });
 
-    // Granulado colorido
+    // Granulado
     const sprinkleColors = ["#00f59b", "#ffd166", "#22d3ee", "#ff2e93", "#a855f7"];
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 20; i++) {
       ctx.save();
       const sx = cakeCx - 175 + ((i * 59) % 350);
       const sy = cakeBaseY - 336 + ((i * 13) % 24);
@@ -710,7 +946,7 @@
       ctx.restore();
     }
 
-    // Velas (1 por conquista, ou 1 vela simbólica se 0)
+    // Velas
     const candleColors = ["#00f59b", "#ffd166", "#22d3ee", "#a855f7", "#ff2e93"];
     const spacing = candleCount === 1 ? 0 : Math.min(82, 310 / (candleCount - 1));
     const startX = cakeCx - ((candleCount - 1) * spacing) / 2;
@@ -719,13 +955,11 @@
       const cx = startX + i * spacing;
       const topY = cakeBaseY - 468;
 
-      // Corpo da vela
       roundedRect(ctx, cx - 14, topY, 28, 120, 8);
       ctx.fillStyle = candleColors[i % candleColors.length];
       ctx.fill();
 
-      // Listras
-      ctx.strokeStyle = "rgba(255,255,255,0.5)";
+      ctx.strokeStyle = "rgba(255,255,255,0.52)";
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(cx - 12, topY + 36);
@@ -734,15 +968,13 @@
       ctx.lineTo(cx + 12, topY + 60);
       ctx.stroke();
 
-      // Pavio
-      ctx.fillStyle = "#222";
+      ctx.fillStyle = "#1f1f1f";
       ctx.fillRect(cx - 3, topY - 14, 6, 16);
 
-      // Chama com animação sutil
       const sway = Math.sin(((now || 0) * 0.012) + i * 1.9) * (t < 0.99 ? 5 : 0);
-      const glowR = 46 + flicker * 4;
+      const glowR = 52 + flicker * 4;
       const glow = ctx.createRadialGradient(cx + sway, topY - 38, 4, cx + sway, topY - 38, glowR);
-      glow.addColorStop(0, "rgba(255, 238, 130, 0.95)");
+      glow.addColorStop(0, "rgba(255, 240, 140, 0.95)");
       glow.addColorStop(0.5, "rgba(255, 165, 0, 0.45)");
       glow.addColorStop(1, "rgba(255, 165, 0, 0)");
       ctx.fillStyle = glow;
@@ -752,7 +984,7 @@
 
       ctx.beginPath();
       ctx.moveTo(cx, topY - 14);
-      ctx.quadraticCurveTo(cx - 20, topY - 36, cx + sway, topY - 68);
+      ctx.quadraticCurveTo(cx - 20, topY - 36, cx + sway, topY - 70);
       ctx.quadraticCurveTo(cx + 20, topY - 36, cx, topY - 14);
       ctx.fillStyle = "#ffae00";
       ctx.fill();
@@ -761,24 +993,21 @@
       ctx.moveTo(cx, topY - 18);
       ctx.quadraticCurveTo(cx - 9, topY - 32, cx + sway * 0.5, topY - 50);
       ctx.quadraticCurveTo(cx + 9, topY - 32, cx, topY - 18);
-      ctx.fillStyle = "#fff8b8";
+      ctx.fillStyle = "#fff8c4";
       ctx.fill();
     }
-
     ctx.restore();
 
-    // Lista das conquistas abaixo do bolo
+    // Lista das conquistas em painéis de vidro
     ctx.save();
     ctx.globalAlpha = pList;
-    ctx.translate(0, (1 - pList) * 40);
+    ctx.translate(0, (1 - pList) * 38);
 
     if (conquistas.length === 0) {
-      roundedRect(ctx, 110, 1080, W - 220, 290, 44);
-      ctx.fillStyle = "rgba(0,0,0,0.34)";
-      ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "rgba(255,255,255,0.3)";
-      ctx.stroke();
+      drawGlassPanel(ctx, 108, 1082, W - 216, 290, 44, {
+        fill: "rgba(10,6,22,0.5)",
+        stroke: "rgba(255,209,102,0.45)"
+      });
 
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
@@ -786,87 +1015,94 @@
       const fitEmpty = fitFont(ctx, emptyMsg, W - 300, 56, 38, 900, FONT, 2);
       ctx.fillStyle = "#ffd166";
       ctx.font = `900 ${fitEmpty.size}px ${FONT}`;
-      const emptyLines = drawWrappedText(ctx, emptyMsg, W / 2, 1152, W - 300, fitEmpty.size * 1.18, 2);
+      const emptyLines = drawWrappedText(ctx, emptyMsg, W / 2, 1158, W - 300, fitEmpty.size * 1.18, 2);
 
-      ctx.fillStyle = "rgba(255,255,255,0.86)";
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
       ctx.font = `600 36px ${FONT}`;
-      drawWrappedText(ctx, "E ano que vem tem bolo em dobro.", W / 2, 1152 + emptyLines * fitEmpty.size * 1.18 + 34, W - 300, 46, 2);
+      drawWrappedText(ctx, "E ano que vem tem bolo em dobro.", W / 2, 1158 + emptyLines * fitEmpty.size * 1.18 + 34, W - 300, 46, 2);
     } else {
-      let y = 1040;
-      const itemH = 102;
+      let y = 1038;
+      const itemH = 104;
       const gap = 18;
       conquistas.forEach((item, idx) => {
-        roundedRect(ctx, 110, y, W - 220, itemH, 30);
-        ctx.fillStyle = "rgba(11,8,22,0.48)";
+        const accent = candleColors[idx % candleColors.length];
+        drawGlassPanel(ctx, 104, y, W - 208, itemH, 30, {
+          fill: "rgba(11,8,22,0.58)",
+          stroke: "rgba(255,255,255,0.2)",
+          shadowBlur: 22,
+          shadowY: 8
+        });
+
+        // Barra lateral colorida
+        roundedRect(ctx, 104, y + 20, 9, itemH - 40, 4);
+        ctx.fillStyle = accent;
         ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "rgba(255,255,255,0.22)";
-        ctx.stroke();
 
         // Badge número
         ctx.beginPath();
-        ctx.arc(174, y + itemH / 2, 28, 0, Math.PI * 2);
-        ctx.fillStyle = candleColors[idx % candleColors.length];
+        ctx.arc(172, y + itemH / 2, 28, 0, Math.PI * 2);
+        ctx.fillStyle = accent;
         ctx.fill();
-        ctx.fillStyle = "#0b0816";
+        ctx.fillStyle = "#070511";
         ctx.font = `900 30px ${FONT}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(String(idx + 1), 174, y + itemH / 2 + 2);
+        ctx.fillText(String(idx + 1), 172, y + itemH / 2 + 1);
 
-        // Texto da conquista
         ctx.textAlign = "left";
         ctx.fillStyle = "#ffffff";
         const fit = fitFont(ctx, item, W - 360, 38, 28, 800, FONT, 1);
         ctx.font = `800 ${fit.size}px ${FONT}`;
-        drawWrappedText(ctx, item, 224, y + itemH / 2 + 2, W - 360, fit.size * 1.1, 1);
+        drawWrappedText(ctx, item, 222, y + itemH / 2 + 1, W - 360, fit.size * 1.1, 1);
         y += itemH + gap;
       });
     }
     ctx.restore();
 
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+    applyGrain(ctx, 0.04);
   }
 
   /* ==================== CARD 4: TRILHA SONORA ==================== */
   function renderMusica(ctx, state, t) {
-    drawLinearBg(ctx, "#051937", "#004d7a", "#00bf72", 0.78);
-    drawBlob(ctx, 200, 380, 320, "#00f59b", 0.25, 1.5);
-    drawBlob(ctx, 880, 1400, 340, "#7b2cff", 0.3, 4.4);
+    drawMeshBg(ctx, "#04142b", "#053657", "#064e3b", [
+      { x: 200, y: 380, r: 620, color: "#00f59b", alpha: 0.34 },
+      { x: 880, y: 1400, r: 660, color: "#7b2cff", alpha: 0.42 },
+      { x: 860, y: 380, r: 460, color: "#22d3ee", alpha: 0.25 }
+    ], 0.78);
 
     const p1 = easeOutBack(clamp(t / 0.55, 0, 1));
     const p2 = stageProgress(t, 0.2, 0.55);
 
-    drawTopTag(ctx, "TRILHA SONORA DE 2026", "rgba(0,0,0,0.34)", "#00f59b");
+    drawCornerMarks(ctx, "rgba(0,245,155,0.45)");
+    drawTopTag(ctx, "TRILHA SONORA DE 2026", "rgba(8,12,28,0.58)", "#00f59b", "rgba(0,245,155,0.45)");
 
-    // Card do player
     ctx.save();
     ctx.translate(W / 2, 920);
     ctx.scale(0.86 + 0.14 * p1, 0.86 + 0.14 * p1);
     ctx.translate(-W / 2, -920);
 
-    roundedRect(ctx, 96, 320, W - 192, 1200, 58);
-    ctx.fillStyle = "rgba(8, 12, 28, 0.72)";
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "rgba(255,255,255,0.18)";
-    ctx.stroke();
+    drawGlassPanel(ctx, 92, 312, W - 184, 1214, 58, {
+      fill: "rgba(6, 10, 24, 0.72)",
+      stroke: "rgba(255,255,255,0.22)",
+      shadowBlur: 60
+    });
 
-    // Capa do álbum com foto (se houver) ou disco de vinil
-    const artX = 166;
-    const artY = 390;
-    const artSize = W - 332;
+    const artX = 162;
+    const artY = 382;
+    const artSize = W - 324;
     const artH = artSize * 0.72;
     const photo = getPhoto(state);
 
+    // Moldura luminosa da capa
     ctx.save();
     roundedRect(ctx, artX, artY, artSize, artH, 42);
     ctx.clip();
     if (photo) {
       drawCoverImage(ctx, photo, artX, artY, artSize, artH);
       const scrim = ctx.createLinearGradient(0, artY, 0, artY + artH);
-      scrim.addColorStop(0, "rgba(0,0,0,0.08)");
-      scrim.addColorStop(1, "rgba(5,12,28,0.55)");
+      scrim.addColorStop(0, "rgba(0,0,0,0.06)");
+      scrim.addColorStop(1, "rgba(5,12,28,0.6)");
       ctx.fillStyle = scrim;
       ctx.fillRect(artX, artY, artSize, artH);
     } else {
@@ -879,12 +1115,19 @@
     }
     ctx.restore();
 
+    // Borda de brilho na capa
+    ctx.save();
+    roundedRect(ctx, artX, artY, artSize, artH, 42);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.stroke();
+    ctx.restore();
+
     if (photo) {
-      // Badge de emoji + selo de álbum no canto
       ctx.save();
       ctx.beginPath();
-      ctx.arc(artX + artSize - 70, artY + artH - 70, 48, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(11,8,22,0.8)";
+      ctx.arc(artX + artSize - 70, artY + artH - 70, 50, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(7,5,17,0.84)";
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = "#00f59b";
@@ -895,37 +1138,62 @@
       ctx.fillText(state.emoji || "🎧", artX + artSize - 70, artY + artH - 66);
       ctx.restore();
     } else {
-      // Disco
+      // Vinil detalhado com reflexo diagonal
       ctx.save();
       ctx.translate(W / 2, artY + artH / 2);
       ctx.beginPath();
-      ctx.arc(0, 0, 200, 0, Math.PI * 2);
-      ctx.fillStyle = "#111";
+      ctx.arc(0, 0, 206, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f0f16";
       ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.18)";
-      ctx.lineWidth = 4;
-      [155, 120, 88].forEach((r) => {
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = 3;
+      [172, 142, 114, 88].forEach((r) => {
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.stroke();
       });
+      // Reflexo especular
       ctx.beginPath();
-      ctx.arc(0, 0, 68, 0, Math.PI * 2);
-      ctx.fillStyle = "#00f59b";
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 200, -0.7, -0.15);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(255,255,255,0.14)";
       ctx.fill();
-      ctx.font = `76px ${FONT}`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 200, Math.PI - 0.7, Math.PI - 0.15);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 72, 0, Math.PI * 2);
+      const lblG = ctx.createLinearGradient(-72, -72, 72, 72);
+      lblG.addColorStop(0, "#00f59b");
+      lblG.addColorStop(1, "#22d3ee");
+      ctx.fillStyle = lblG;
+      ctx.fill();
+      ctx.font = `74px ${FONT}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(state.emoji || "🎧", 0, 6);
       ctx.restore();
     }
 
-    // Badge TOCANDO AGORA
+    // Equalizador minimalista + TOCANDO NO REPEAT
+    const eqX = artX;
+    const eqBaseY = 998;
+    const eqHeights = [14, 26, 18, 30, 16];
     ctx.fillStyle = "#00f59b";
-    ctx.font = `800 28px ${FONT}`;
+    eqHeights.forEach((eh, i) => {
+      roundedRect(ctx, eqX + i * 11, eqBaseY - eh, 6, eh, 3);
+      ctx.fill();
+    });
+
+    ctx.fillStyle = "#00f59b";
+    ctx.font = `800 26px ${FONT}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText("●  TOCANDO NO REPEAT", artX, 976);
+    ctx.fillText("TOCANDO NO REPEAT", artX + 70, 974);
 
     // Nome da música
     const musica = (state.musica || "").trim();
@@ -935,54 +1203,59 @@
     const songLines = drawWrappedText(ctx, musica, artX, 1028, artSize, fitSong.size * 1.12, 2);
 
     ctx.fillStyle = "rgba(255,255,255,0.72)";
-    ctx.font = `700 36px ${FONT}`;
-    drawWrappedText(ctx, `Trilha de ${(state.nome || "Você").trim()} • 2026`, artX, 1052 + songLines * fitSong.size * 1.12, artSize, 44, 1);
+    ctx.font = `700 34px ${FONT}`;
+    drawWrappedText(ctx, `Trilha de ${(state.nome || "Você").trim()} • 2026`, artX, 1052 + songLines * fitSong.size * 1.12, artSize, 42, 1);
 
     // Barra de progresso
     const barY = 1280;
-    roundedRect(ctx, artX, barY, artSize, 14, 7);
-    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    roundedRect(ctx, artX, barY, artSize, 12, 6);
+    ctx.fillStyle = "rgba(255,255,255,0.2)";
     ctx.fill();
-    roundedRect(ctx, artX, barY, artSize * 0.68, 14, 7);
-    ctx.fillStyle = "#00f59b";
+    roundedRect(ctx, artX, barY, artSize * 0.68, 12, 6);
+    const progG = ctx.createLinearGradient(artX, 0, artX + artSize, 0);
+    progG.addColorStop(0, "#00f59b");
+    progG.addColorStop(1, "#22d3ee");
+    ctx.fillStyle = progG;
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(artX + artSize * 0.68, barY + 7, 18, 0, Math.PI * 2);
+    ctx.arc(artX + artSize * 0.68, barY + 6, 17, 0, Math.PI * 2);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
 
-    ctx.font = `700 26px ${FONT}`;
-    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    ctx.font = `700 25px ${FONT}`;
+    ctx.fillStyle = "rgba(255,255,255,0.62)";
     ctx.textAlign = "left";
     ctx.fillText("2:06", artX, barY + 34);
     ctx.textAlign = "right";
     ctx.fillText("3:26", artX + artSize, barY + 34);
 
-    // Controles do player
-    const ctrlY = 1410;
+    // Controles
+    const ctrlY = 1412;
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     ctx.arc(W / 2, ctrlY, 58, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#0b0816";
-    ctx.fillRect(W / 2 - 18, ctrlY - 22, 13, 44);
-    ctx.fillRect(W / 2 + 5, ctrlY - 22, 13, 44);
+    ctx.fillStyle = "#070511";
+    roundedRect(ctx, W / 2 - 19, ctrlY - 22, 13, 44, 4);
+    ctx.fill();
+    roundedRect(ctx, W / 2 + 6, ctrlY - 22, 13, 44, 4);
+    ctx.fill();
 
-    // Prev / Next
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    // Prev
-    ctx.fillRect(W / 2 - 175, ctrlY - 22, 8, 44);
+    ctx.fillStyle = "rgba(255,255,255,0.86)";
+    roundedRect(ctx, W / 2 - 178, ctrlY - 22, 8, 44, 4);
+    ctx.fill();
     ctx.beginPath();
     ctx.moveTo(W / 2 - 125, ctrlY - 22);
-    ctx.lineTo(W / 2 - 165, ctrlY);
+    ctx.lineTo(W / 2 - 166, ctrlY);
     ctx.lineTo(W / 2 - 125, ctrlY + 22);
     ctx.closePath();
     ctx.fill();
-    // Next
-    ctx.fillRect(W / 2 + 167, ctrlY - 22, 8, 44);
+
+    roundedRect(ctx, W / 2 + 170, ctrlY - 22, 8, 44, 4);
+    ctx.fill();
     ctx.beginPath();
     ctx.moveTo(W / 2 + 125, ctrlY - 22);
-    ctx.lineTo(W / 2 + 165, ctrlY);
+    ctx.lineTo(W / 2 + 166, ctrlY);
     ctx.lineTo(W / 2 + 125, ctrlY + 22);
     ctx.closePath();
     ctx.fill();
@@ -992,20 +1265,23 @@
     ctx.save();
     ctx.globalAlpha = p2;
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.font = `700 34px ${FONT}`;
-    ctx.fillText("essa foi o hino do seu ano.", W / 2, 1585);
+    ctx.fillStyle = "rgba(255,255,255,0.86)";
+    ctx.font = `700 33px ${FONT}`;
+    ctx.fillText("essa foi o hino do seu ano.", W / 2, 1592);
     ctx.restore();
 
-    drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+    drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.72)");
+    applyGrain(ctx, 0.04);
   }
 
   /* ==================== CARD 5: TEMPO DE TELA ==================== */
   function renderTempo(ctx, state, t) {
-    drawLinearBg(ctx, "#0b132b", "#1d4ed8", "#06b6d4", 0.5);
-    drawBlob(ctx, 880, 340, 340, "#38bdf8", 0.3, 2.5);
-    drawBlob(ctx, 180, 1380, 360, "#7c3aed", 0.32, 0.7);
-    drawDots(ctx, 365, 60, "#e0f2fe", 0.25);
+    drawMeshBg(ctx, "#060e24", "#172554", "#083344", [
+      { x: 880, y: 340, r: 640, color: "#38bdf8", alpha: 0.4 },
+      { x: 180, y: 1380, r: 660, color: "#7c3aed", alpha: 0.36 },
+      { x: 540, y: 980, r: 500, color: "#00f59b", alpha: 0.2 }
+    ], 0.5);
+    drawDots(ctx, 365, 55, "#e0f2fe", 0.22, 0, H, 3.2);
 
     const horasDia = clamp(Number(state.horas_celular) || 5, 1, 16);
     const totalHoras = horasDia * 365;
@@ -1015,86 +1291,118 @@
     const p1 = stageProgress(t, 0.0, 0.65);
     const p2 = stageProgress(t, 0.25, 0.55);
 
-    drawTopTag(ctx, "TEMPO DE TELA EM 2026", "rgba(0,0,0,0.34)", "#7dd3fc");
+    drawCornerMarks(ctx, "rgba(125,211,252,0.48)");
+    drawTopTag(ctx, "TEMPO DE TELA EM 2026", "rgba(7,12,28,0.58)", "#7dd3fc", "rgba(56,189,248,0.45)");
 
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.font = `700 42px ${FONT}`;
-    ctx.fillText(`Com ${horasDia}h por dia no celular, você somou:`, W / 2, 310);
+    ctx.font = `700 38px ${FONT}`;
+    ctx.fillText(`Com ${horasDia}h por dia no celular, você somou:`, W / 2, 250);
 
-    // Número animado
     const displayHoras = formatNumberBR(totalHoras * p1);
-    ctx.fillStyle = "#00f59b";
+    const numG = ctx.createLinearGradient(0, 320, 0, 520);
+    numG.addColorStop(0, "#00f59b");
+    numG.addColorStop(1, "#38bdf8");
+    ctx.fillStyle = numG;
     ctx.font = `900 176px ${FONT}`;
-    ctx.fillText(displayHoras, W / 2, 430);
+    ctx.fillText(displayHoras, W / 2, 326);
+
     ctx.fillStyle = "#ffffff";
-    ctx.font = `900 66px ${FONT}`;
-    ctx.fillText("horas em 2026", W / 2, 628);
-
-    // Destaque dias inteiros
-    roundedRect(ctx, 120, 770, W - 240, 210, 44);
-    ctx.fillStyle = "rgba(11,8,22,0.48)";
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#38bdf8";
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffd166";
-    ctx.font = `900 68px ${FONT}`;
-    ctx.fillText(`≈ ${diasInteiros} dias inteiros`, W / 2, 814);
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.font = `700 36px ${FONT}`;
-    ctx.fillText(`olhando pra tela (${pctAno}% do seu ano!)`, W / 2, 902);
+    ctx.font = `900 58px ${FONT}`;
+    ctx.fillText("horas em 2026", W / 2, 520);
     ctx.restore();
 
-    // Barra visual do ano
-    ctx.save();
-    const bx = 130;
-    const by = 1070;
-    const bw = W - 260;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "rgba(255,255,255,0.8)";
-    ctx.font = `800 30px ${FONT}`;
-    ctx.fillText("SEU ANO", bx, by - 26);
-    ctx.textAlign = "right";
-    ctx.fillText("365 DIAS", bx + bw, by - 26);
+    // Matriz visual de 365 dias!
+    const matX = 96;
+    const matY = 636;
+    const matW = W - 192;
+    const matH = 610;
+    drawGlassPanel(ctx, matX, matY, matW, matH, 44, {
+      fill: "rgba(6, 12, 28, 0.62)",
+      stroke: "rgba(56,189,248,0.42)"
+    });
 
-    roundedRect(ctx, bx, by, bw, 54, 27);
-    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.save();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#ffd166";
+    ctx.font = `900 44px ${FONT}`;
+    ctx.fillText(`≈ ${diasInteiros} dias inteiros`, matX + 46, matY + 38);
+    ctx.fillStyle = "rgba(255,255,255,0.74)";
+    ctx.font = `700 28px ${FONT}`;
+    ctx.textAlign = "right";
+    ctx.fillText(`${pctAno}% DE 2026`, matX + matW - 46, matY + 50);
+
+    // 25 colunas x 15 linhas (365 pontos)
+    const cols = 25;
+    const totalDays = 365;
+    const litDays = Math.round(diasInteiros * p1);
+    const gridPadX = 46;
+    const gridPadTop = 122;
+    const cellW = (matW - gridPadX * 2) / cols;
+    const cellH = 29;
+    const dotR = 9.5;
+
+    for (let i = 0; i < totalDays; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const dx = matX + gridPadX + col * cellW + cellW / 2;
+      const dy = matY + gridPadTop + row * cellH + cellH / 2;
+
+      ctx.beginPath();
+      ctx.arc(dx, dy, dotR, 0, Math.PI * 2);
+      if (i < litDays) {
+        const ratio = i / Math.max(1, diasInteiros);
+        ctx.fillStyle = ratio < 0.5 ? "#00f59b" : ratio < 0.8 ? "#38bdf8" : "#ff2e93";
+      } else {
+        ctx.fillStyle = "rgba(255,255,255,0.14)";
+      }
+      ctx.fill();
+    }
+
+    // Legenda da matriz
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 24px ${FONT}`;
+    ctx.fillStyle = "#00f59b";
+    ctx.beginPath();
+    ctx.arc(matX + 56, matY + matH - 42, 8, 0, Math.PI * 2);
     ctx.fill();
-    const fillW = Math.max(54, bw * (diasInteiros / 365) * p1);
-    roundedRect(ctx, bx, by, fillW, 54, 27);
-    const barG = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-    barG.addColorStop(0, "#00f59b");
-    barG.addColorStop(1, "#ff2e93");
-    ctx.fillStyle = barG;
-    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.78)";
+    ctx.fillText("1 ponto = 1 dia inteiro no celular", matX + 76, matY + matH - 41);
     ctx.restore();
 
     // Selo engraçado
     ctx.save();
     ctx.globalAlpha = p2;
-    ctx.translate(0, (1 - p2) * 40);
-    roundedRect(ctx, 110, 1210, W - 220, 310, 44);
-    ctx.fillStyle = "#ff2e93";
+    ctx.translate(0, (1 - p2) * 38);
+    roundedRect(ctx, 96, 1296, W - 192, 290, 44);
+    const tierG = ctx.createLinearGradient(96, 1296, W - 96, 1586);
+    tierG.addColorStop(0, "#ff2e93");
+    tierG.addColorStop(1, "#7b2cff");
+    ctx.fillStyle = tierG;
     ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.stroke();
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.fillStyle = "rgba(255,255,255,0.9)";
-    ctx.font = `800 30px ${FONT}`;
-    ctx.fillText("SUA CLASSIFICAÇÃO OFICIAL", W / 2, 1262);
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.font = `800 26px ${FONT}`;
+    ctx.fillText("SUA CLASSIFICAÇÃO OFICIAL", W / 2, 1344);
 
     const tier = tierForHours(horasDia);
-    const fitTier = fitFont(ctx, tier, W - 300, 56, 36, 900, FONT, 3);
+    const fitTier = fitFont(ctx, tier, W - 280, 56, 36, 900, FONT, 3);
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 ${fitTier.size}px ${FONT}`;
-    drawWrappedText(ctx, tier, W / 2, 1326, W - 300, fitTier.size * 1.15, 3);
+    drawWrappedText(ctx, tier, W / 2, 1402, W - 280, fitTier.size * 1.15, 3);
     ctx.restore();
 
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+    applyGrain(ctx, 0.038);
   }
 
   /* ==================== CARD 6: 2016 VS 2026 ==================== */
@@ -1103,7 +1411,7 @@
     const p1 = stageProgress(t, 0.0, 0.5);
     const p2 = easeOutBack(clamp((t - 0.18) / 0.5, 0, 1));
 
-    // Metade superior: retrô 2016 Tumblr pastel
+    // Metade superior: retrô 2016 pastel com bokeh
     ctx.save();
     const topG = ctx.createLinearGradient(0, 0, W, splitY);
     topG.addColorStop(0, "#ffd6e0");
@@ -1112,90 +1420,142 @@
     ctx.fillStyle = topG;
     ctx.fillRect(0, 0, W, splitY);
 
-    // Efeito granulado retrô 2016
-    drawDots(ctx, 2016, 420, "#6d4c7d", 0.12, 0, splitY);
-    drawDots(ctx, 1616, 260, "#ffffff", 0.25, 0, splitY);
+    drawDots(ctx, 2016, 48, "#ffffff", 0.3, 0, splitY, 26);
+    drawDots(ctx, 1616, 320, "#6d4c7d", 0.11, 0, splitY, 3);
 
     // Moldura polaroid inclinada
-    ctx.translate(W / 2, 520);
-    ctx.rotate(-0.025);
-    roundedRect(ctx, -400, -255, 800, 510, 20);
-    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.translate(W / 2, 534);
+    ctx.rotate(-0.028);
+
+    // Sombra suave da polaroid
+    roundedRect(ctx, -396, -244, 804, 520, 18);
+    ctx.fillStyle = "rgba(45,30,62,0.18)";
     ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#d8b4e2";
+
+    // Papel polaroid
+    roundedRect(ctx, -402, -258, 804, 520, 18);
+    ctx.fillStyle = "#fffdf9";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#e6d4ec";
     ctx.stroke();
+
+    // Área interna pastel
+    roundedRect(ctx, -366, -222, 732, 360, 10);
+    const innerG = ctx.createLinearGradient(-366, -222, 366, 138);
+    innerG.addColorStop(0, "#f9e7fe");
+    innerG.addColorStop(1, "#e2f7f2");
+    ctx.fillStyle = innerG;
+    ctx.fill();
+
+    // Fita washi tape no topo
+    ctx.save();
+    ctx.translate(0, -258);
+    ctx.rotate(0.06);
+    roundedRect(ctx, -96, -26, 192, 52, 4);
+    ctx.fillStyle = "rgba(255, 196, 214, 0.78)";
+    ctx.fill();
+    ctx.restore();
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#7b4b94";
-    ctx.font = `800 44px ${RETRO_FONT}`;
-    ctx.fillText("★ 2016 ★", 0, -214);
+    ctx.font = `800 38px ${RETRO_FONT}`;
+    ctx.fillText("★ 2016 ★", 0, -186);
 
     const mood = (state.mood_2016 || "Tumblr core").trim();
-    const fitMood = fitFont(ctx, mood, 700, 82, 44, 800, RETRO_FONT, 2);
+    const fitMood = fitFont(ctx, mood, 660, 78, 42, 800, RETRO_FONT, 2);
     ctx.fillStyle = "#2d1e3e";
     ctx.font = `800 ${fitMood.size}px ${RETRO_FONT}`;
-    drawWrappedText(ctx, mood, 0, -100, 700, fitMood.size * 1.15, 2);
+    drawWrappedText(ctx, mood, 0, -96, 660, fitMood.size * 1.15, 2);
 
-    ctx.fillStyle = "#9b6aa8";
-    ctx.font = `700 32px ${RETRO_FONT}`;
-    ctx.fillText("filtro valencia • ~sdds~", 0, 166);
+    // Legenda inferior da polaroid + carimbo de data retrô
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#8a5a99";
+    ctx.font = `700 30px ${RETRO_FONT}`;
+    ctx.fillText("filtro valencia • ~sdds~", -356, 178);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#ea580c";
+    ctx.font = `900 28px monospace`;
+    ctx.fillText("DEC • 2016", 356, 182);
     ctx.restore();
 
-    // Metade inferior: 2026 neon moderno
+    // Metade inferior: 2026 cyber neon
     ctx.save();
     const botG = ctx.createLinearGradient(0, splitY, W, H);
-    botG.addColorStop(0, "#0b0816");
-    botG.addColorStop(0.55, "#2b0c6e");
-    botG.addColorStop(1, "#00b478");
+    botG.addColorStop(0, "#090615");
+    botG.addColorStop(0.55, "#230a5a");
+    botG.addColorStop(1, "#054434");
     ctx.fillStyle = botG;
     ctx.fillRect(0, splitY, W, splitY);
 
-    drawBlob(ctx, 880, 1280, 280, "#ff2e93", 0.3, 5.2);
-    drawBlob(ctx, 200, 1490, 260, "#00f59b", 0.25, 1.8);
+    const rg1 = ctx.createRadialGradient(860, 1280, 0, 860, 1280, 480);
+    rg1.addColorStop(0, "rgba(255,46,147,0.42)");
+    rg1.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = rg1;
+    ctx.fillRect(0, splitY, W, splitY);
+
+    const rg2 = ctx.createRadialGradient(220, 1500, 0, 220, 1500, 460);
+    rg2.addColorStop(0, "rgba(0,245,155,0.34)");
+    rg2.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = rg2;
+    ctx.fillRect(0, splitY, W, splitY);
+
+    // Anéis concêntricos sutis
+    ctx.strokeStyle = "rgba(0,245,155,0.14)";
+    ctx.lineWidth = 3;
+    [135, 195, 260].forEach((r) => {
+      ctx.beginPath();
+      ctx.arc(W / 2, 1255, r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
 
     ctx.globalAlpha = p1;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#00f59b";
-    ctx.font = `900 40px ${FONT}`;
-    ctx.fillText("VOCÊ EM 2026", W / 2, 1086);
+    ctx.font = `900 36px ${FONT}`;
+    ctx.fillText("VOCÊ EM 2026", W / 2, 1080);
 
     const photo = getPhoto(state);
     if (photo) {
-      drawCircularPhoto(ctx, photo, W / 2, 1255, 92, "#00f59b", 7);
+      drawCircularPhoto(ctx, photo, W / 2, 1255, 96, "#00f59b", 7);
       ctx.beginPath();
-      ctx.arc(W / 2 + 72, 1318, 36, 0, Math.PI * 2);
-      ctx.fillStyle = "#0b0816";
+      ctx.arc(W / 2 + 76, 1320, 38, 0, Math.PI * 2);
+      ctx.fillStyle = "#090615";
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = "#ffd166";
       ctx.stroke();
       ctx.font = `40px ${FONT}`;
       ctx.textBaseline = "middle";
-      ctx.fillText(state.emoji || "✨", W / 2 + 72, 1321);
+      ctx.fillText(state.emoji || "✨", W / 2 + 76, 1323);
       ctx.textBaseline = "top";
     } else {
       ctx.font = `148px ${FONT}`;
-      ctx.fillText(state.emoji || "✨", W / 2, 1185);
+      ctx.fillText(state.emoji || "✨", W / 2, 1178);
     }
 
     const palavra = (state.palavra || "Plot twist").trim();
     const fitPal = fitFont(ctx, palavra.toUpperCase(), 860, 112, 52, 900, FONT, 2);
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 ${fitPal.size}px ${FONT}`;
-    drawWrappedText(ctx, palavra.toUpperCase(), W / 2, 1388, 860, fitPal.size * 1.08, 2);
+    drawWrappedText(ctx, palavra.toUpperCase(), W / 2, 1396, 860, fitPal.size * 1.08, 2);
     ctx.restore();
 
-    // Divisor central com manchete
+    // Linha divisória brilhante
+    ctx.fillStyle = "#ffd166";
+    ctx.fillRect(0, splitY - 4, W, 8);
+
+    // Pílula central
     ctx.save();
     ctx.translate(W / 2, splitY);
-    ctx.scale(0.8 + 0.2 * p2, 0.8 + 0.2 * p2);
-    roundedRect(ctx, -390, -64, 780, 128, 64);
-    ctx.fillStyle = "#0b0816";
+    ctx.scale(0.82 + 0.18 * p2, 0.82 + 0.18 * p2);
+    roundedRect(ctx, -396, -64, 792, 128, 64);
+    ctx.fillStyle = "#070511";
     ctx.fill();
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 7;
     ctx.strokeStyle = "#ffd166";
     ctx.stroke();
 
@@ -1206,43 +1566,47 @@
     ctx.fillText("2026 é o novo 2016", 0, 4);
     ctx.restore();
 
-    drawTopTag(ctx, "NOSTALGIA • 10 ANOS DEPOIS", "rgba(45,30,62,0.75)", "#ffd6e0");
+    drawCornerMarks(ctx, "rgba(45,30,62,0.5)");
+    drawTopTag(ctx, "NOSTALGIA • 10 ANOS DEPOIS", "rgba(45,30,62,0.82)", "#ffd6e0", "rgba(255,214,224,0.4)");
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.72)");
+    applyGrain(ctx, 0.042);
   }
 
   /* ==================== CARD 7: LISTA DE NATAL DE ADULTO ==================== */
   function renderNatal(ctx, state, t) {
-    drawLinearBg(ctx, "#0b3b2c", "#14532d", "#7f1d1d", 0.65);
-    drawBlob(ctx, 180, 290, 280, "#ef4444", 0.28, 1.3);
-    drawBlob(ctx, 920, 1460, 320, "#22c55e", 0.22, 4.0);
-    drawDots(ctx, 1225, 70, "#ffffff", 0.35);
+    drawMeshBg(ctx, "#07261c", "#114229", "#450a0a", [
+      { x: 180, y: 290, r: 620, color: "#ef4444", alpha: 0.34 },
+      { x: 920, y: 1460, r: 660, color: "#22c55e", alpha: 0.3 },
+      { x: 860, y: 400, r: 460, color: "#fbbf24", alpha: 0.18 }
+    ], 0.65);
+    drawDots(ctx, 1225, 80, "#ffffff", 0.34, 0, H, 3.8);
 
     const p1 = easeOutBack(clamp(t / 0.55, 0, 1));
     const itens = Array.isArray(state.natal_adulto) && state.natal_adulto.length > 0
       ? state.natal_adulto.slice(0, 3)
       : ["Uma noite de 8h de sono", "Pix inesperado", "Boleto pago"];
 
-    drawTopTag(ctx, "HUMOR DE FIM DE ANO", "rgba(0,0,0,0.34)", "#fde047");
+    drawCornerMarks(ctx, "rgba(253,224,71,0.52)");
+    drawTopTag(ctx, "HUMOR DE FIM DE ANO", "rgba(10,16,12,0.55)", "#fde047", "rgba(253,224,71,0.45)");
 
-    // Caderno / bloco de notas
     ctx.save();
     ctx.translate(W / 2, 920);
     ctx.rotate(-0.02);
     ctx.scale(0.85 + 0.15 * p1, 0.85 + 0.15 * p1);
     ctx.translate(-W / 2, -920);
 
-    // Sombra
-    roundedRect(ctx, 108, 316, W - 200, 1180, 36);
-    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    // Sombra realista
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 50;
+    ctx.shadowOffsetY = 24;
+    roundedRect(ctx, 92, 300, W - 184, 1180, 34);
+    ctx.fillStyle = "#fffcf2";
     ctx.fill();
-
-    // Folha
-    roundedRect(ctx, 92, 300, W - 184, 1180, 36);
-    ctx.fillStyle = "#fffdf5";
-    ctx.fill();
+    ctx.restore();
 
     // Linhas pautadas
-    ctx.strokeStyle = "rgba(59, 130, 246, 0.2)";
+    ctx.strokeStyle = "rgba(59, 130, 246, 0.18)";
     ctx.lineWidth = 3;
     for (let ly = 560; ly < 1410; ly += 84) {
       ctx.beginPath();
@@ -1251,28 +1615,33 @@
       ctx.stroke();
     }
 
-    // Linha de margem vermelha
-    ctx.strokeStyle = "rgba(239, 68, 68, 0.45)";
+    // Margem vermelha
+    ctx.strokeStyle = "rgba(220, 38, 38, 0.48)";
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(205, 320);
     ctx.lineTo(205, 1460);
     ctx.stroke();
 
-    // Argolas do espiral no topo
+    // Espiral metálico duplo
     for (let i = 0; i < 10; i++) {
       const rx = 175 + i * 82;
       ctx.beginPath();
-      ctx.arc(rx, 302, 20, 0, Math.PI * 2);
-      ctx.fillStyle = "#1f2937";
+      ctx.arc(rx, 304, 21, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f172a";
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(rx, 302, 10, 0, Math.PI * 2);
-      ctx.fillStyle = "#14532d";
+      roundedRect(ctx, rx - 7, 272, 14, 46, 7);
+      const metal = ctx.createLinearGradient(rx - 7, 0, rx + 7, 0);
+      metal.addColorStop(0, "#94a3b8");
+      metal.addColorStop(0.5, "#f8fafc");
+      metal.addColorStop(1, "#64748b");
+      ctx.fillStyle = metal;
       ctx.fill();
     }
 
-    // Título da folha
+    drawSparkle(ctx, W - 170, 412, 30, "#eab308", 0.9);
+    drawSparkle(ctx, W - 218, 456, 18, "#dc2626", 0.85);
+
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#b91c1c";
@@ -1282,14 +1651,15 @@
     ctx.font = `900 54px ${FONT}`;
     drawWrappedText(ctx, "de adulto 🎄", 232, 446, 660, 64, 1);
 
-    // Itens com checkboxes
     let y = 620;
     itens.forEach((item) => {
-      // Box
-      roundedRect(ctx, 232, y + 6, 56, 56, 14);
-      ctx.fillStyle = "#15803d";
+      roundedRect(ctx, 232, y + 6, 56, 56, 15);
+      const cbG = ctx.createLinearGradient(232, y + 6, 288, y + 62);
+      cbG.addColorStop(0, "#16a34a");
+      cbG.addColorStop(1, "#14532d");
+      ctx.fillStyle = cbG;
       ctx.fill();
-      // Check
+
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 8;
       ctx.lineCap = "round";
@@ -1300,31 +1670,32 @@
       ctx.lineTo(276, y + 22);
       ctx.stroke();
 
-      // Texto
-      ctx.fillStyle = "#1f2937";
-      const fit = fitFont(ctx, item, 620, 48, 32, 800, FONT, 2);
+      ctx.fillStyle = "#1e293b";
+      const fit = fitFont(ctx, item, 610, 48, 32, 800, FONT, 2);
       ctx.font = `800 ${fit.size}px ${FONT}`;
-      drawWrappedText(ctx, item, 314, y + 6, 620, fit.size * 1.15, 2);
+      drawWrappedText(ctx, item, 314, y + 6, 610, fit.size * 1.15, 2);
 
       y += 210;
     });
 
-    // Rodapé do bilhete
     ctx.fillStyle = "#b91c1c";
-    ctx.font = `800 34px ${RETRO_FONT}`;
+    ctx.font = `800 33px ${RETRO_FONT}`;
     ctx.textAlign = "center";
-    ctx.fillText("Papai Noel, por favor, nunca te pedi nada.", W / 2 + 40, 1345);
+    ctx.fillText("Papai Noel, por favor, nunca te pedi nada.", W / 2 + 40, 1348);
     ctx.restore();
 
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+    applyGrain(ctx, 0.042);
   }
 
   /* ==================== CARD 8: ARQUÉTIPO DE 2026 ==================== */
   function renderArquetipo(ctx, state, t) {
-    drawLinearBg(ctx, "#1e0836", "#7e22ce", "#db2777", 0.6);
-    drawBlob(ctx, 180, 340, 290, "#ffd166", 0.28, 3.6);
-    drawBlob(ctx, 900, 1400, 340, "#00f59b", 0.25, 1.1);
-    drawDots(ctx, 2626, 75, "#ffffff", 0.26);
+    drawMeshBg(ctx, "#120424", "#4c1d95", "#3f0c2e", [
+      { x: 180, y: 340, r: 620, color: "#ffd166", alpha: 0.34 },
+      { x: 900, y: 1400, r: 680, color: "#00f59b", alpha: 0.28 },
+      { x: 820, y: 520, r: 580, color: "#ff2e93", alpha: 0.42 }
+    ], 0.6);
+    drawDots(ctx, 2626, 70, "#ffffff", 0.24, 0, H, 3.2);
 
     const p1 = easeOutBack(clamp(t / 0.55, 0, 1));
     const p2 = stageProgress(t, 0.18, 0.55);
@@ -1332,144 +1703,226 @@
 
     const arch = computeArchetype(state);
 
-    drawTopTag(ctx, "ARQUÉTIPO DE 2026", "rgba(0,0,0,0.36)", "#ffd166");
+    drawCornerMarks(ctx, "rgba(255,209,102,0.52)");
+    drawTopTag(ctx, "ARQUÉTIPO DE 2026", "rgba(11,6,22,0.58)", "#ffd166", "rgba(255,209,102,0.45)");
 
-    // Card principal do arquétipo
+    // Card colecionável holográfico
     ctx.save();
-    ctx.translate(W / 2, 650);
+    ctx.translate(W / 2, 628);
     ctx.scale(0.84 + 0.16 * p1, 0.84 + 0.16 * p1);
-    ctx.translate(-W / 2, -650);
+    ctx.translate(-W / 2, -628);
 
-    roundedRect(ctx, 92, 268, W - 184, 710, 48);
-    ctx.fillStyle = "rgba(11,8,22,0.58)";
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "rgba(255,209,102,0.75)";
-    ctx.stroke();
+    // Moldura externa foil
+    const foil = ctx.createLinearGradient(92, 260, W - 92, 990);
+    foil.addColorStop(0, "#ffd166");
+    foil.addColorStop(0.35, "#ff2e93");
+    foil.addColorStop(0.7, "#38bdf8");
+    foil.addColorStop(1, "#00f59b");
+    drawGlassPanel(ctx, 92, 260, W - 184, 728, 50, {
+      fill: "rgba(9, 6, 20, 0.72)",
+      stroke: foil,
+      lineWidth: 6,
+      shadowBlur: 56
+    });
 
-    // Emblema com ícone
+    // Reflexo diagonal holográfico
+    ctx.save();
+    roundedRect(ctx, 92, 260, W - 184, 728, 50);
+    ctx.clip();
+    const gloss = ctx.createLinearGradient(92, 260, W - 92, 988);
+    gloss.addColorStop(0, "rgba(255,255,255,0)");
+    gloss.addColorStop(0.45, "rgba(255,255,255,0.08)");
+    gloss.addColorStop(0.55, "rgba(255,255,255,0)");
+    ctx.fillStyle = gloss;
+    ctx.fillRect(92, 260, W - 184, 728);
+    ctx.restore();
+
+    // Emblema circular com halo
+    const badgeHalo = ctx.createRadialGradient(W / 2, 424, 40, W / 2, 424, 175);
+    badgeHalo.addColorStop(0, "rgba(255,209,102,0.38)");
+    badgeHalo.addColorStop(1, "rgba(255,209,102,0)");
+    ctx.fillStyle = badgeHalo;
     ctx.beginPath();
-    ctx.arc(W / 2, 430, 108, 0, Math.PI * 2);
-    const badgeG = ctx.createLinearGradient(W / 2 - 108, 322, W / 2 + 108, 538);
+    ctx.arc(W / 2, 424, 175, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(W / 2, 424, 108, 0, Math.PI * 2);
+    const badgeG = ctx.createLinearGradient(W / 2 - 108, 316, W / 2 + 108, 532);
     badgeG.addColorStop(0, "#ff2e93");
     badgeG.addColorStop(1, "#ffd166");
     ctx.fillStyle = badgeG;
     ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "rgba(255,255,255,0.6)";
+    ctx.stroke();
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = `112px ${FONT}`;
-    ctx.fillText(arch.emoji, W / 2, 438);
+    ctx.fillText(arch.emoji, W / 2, 432);
 
-    // Selo categoria
     ctx.fillStyle = "#00f59b";
-    ctx.font = `900 30px ${FONT}`;
+    ctx.font = `900 28px ${FONT}`;
     ctx.textBaseline = "top";
-    ctx.fillText(arch.badge, W / 2, 574);
+    ctx.fillText(arch.badge, W / 2, 570);
 
-    // Título do arquétipo
-    const fitTitle = fitFont(ctx, arch.title, W - 260, 74, 42, 900, FONT, 2);
+    const fitTitle = fitFont(ctx, arch.title, W - 260, 72, 42, 900, FONT, 2);
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 ${fitTitle.size}px ${FONT}`;
-    const titleLines = drawWrappedText(ctx, arch.title, W / 2, 628, W - 260, fitTitle.size * 1.12, 2);
+    const titleLines = drawWrappedText(ctx, arch.title, W / 2, 624, W - 260, fitTitle.size * 1.12, 2);
 
-    // Descrição
-    const descY = 648 + titleLines * fitTitle.size * 1.12 + 18;
+    const descY = 642 + titleLines * fitTitle.size * 1.12 + 18;
     const fitDesc = fitFont(ctx, arch.desc, W - 280, 38, 28, 600, FONT, 3);
     ctx.fillStyle = "rgba(255,255,255,0.88)";
     ctx.font = `600 ${fitDesc.size}px ${FONT}`;
     drawWrappedText(ctx, arch.desc, W / 2, descY, W - 280, fitDesc.size * 1.24, 3);
     ctx.restore();
 
-    // Barras de status
+    // Barras de atributos com gradiente e ponta luminosa
     ctx.save();
     ctx.globalAlpha = p2;
     ctx.translate(0, (1 - p2) * 32);
 
-    roundedRect(ctx, 92, 1020, W - 184, 520, 44);
-    ctx.fillStyle = "rgba(11,8,22,0.52)";
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.stroke();
+    drawGlassPanel(ctx, 92, 1028, W - 184, 524, 44, {
+      fill: "rgba(9,6,20,0.64)",
+      stroke: "rgba(255,255,255,0.22)"
+    });
 
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#ffd166";
-    ctx.font = `800 30px ${FONT}`;
-    ctx.fillText("SEUS ATRIBUTOS DE 2026", 146, 1068);
+    ctx.font = `800 28px ${FONT}`;
+    ctx.fillText("SEUS ATRIBUTOS DE 2026", 146, 1076);
 
     const bx = 146;
     const bw = W - 292;
-    let by = 1146;
+    let by = 1152;
     arch.stats.forEach((st) => {
       ctx.fillStyle = "#ffffff";
       ctx.font = `800 32px ${FONT}`;
       ctx.textAlign = "left";
       ctx.fillText(st.label, bx, by);
       ctx.textAlign = "right";
-      ctx.fillStyle = st.color;
+      ctx.fillStyle = st.c1;
       ctx.fillText(`${Math.round(st.value * pBars)}%`, bx + bw, by);
 
       const trackY = by + 48;
       roundedRect(ctx, bx, trackY, bw, 36, 18);
-      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
       ctx.fill();
 
       const fillW = Math.max(36, bw * (st.value / 100) * pBars);
       roundedRect(ctx, bx, trackY, fillW, 36, 18);
-      ctx.fillStyle = st.color;
+      const barG = ctx.createLinearGradient(bx, 0, bx + fillW, 0);
+      barG.addColorStop(0, st.c1);
+      barG.addColorStop(1, st.c2);
+      ctx.fillStyle = barG;
       ctx.fill();
 
-      by += 126;
+      // Ponto luminoso na ponta
+      ctx.beginPath();
+      ctx.arc(bx + fillW - 18, trackY + 18, 9, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+
+      by += 128;
     });
     ctx.restore();
 
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+    applyGrain(ctx, 0.04);
   }
 
   /* ==================== CARD 9: PREVISÃO 2027 ==================== */
   function renderPrevisao(ctx, state, t) {
-    drawLinearBg(ctx, "#0f0524", "#4c1d95", "#be185d", 0.55);
-    drawBlob(ctx, 540, 620, 320, "#a855f7", 0.36, 2.8);
-    drawBlob(ctx, 880, 1420, 260, "#ffd166", 0.25, 0.4);
-    drawDots(ctx, 2027, 90, "#fef08a", 0.45);
+    drawMeshBg(ctx, "#0b041c", "#2e1065", "#4a044e", [
+      { x: 540, y: 540, r: 580, color: "#a855f7", alpha: 0.44 },
+      { x: 880, y: 1420, r: 560, color: "#ffd166", alpha: 0.28 },
+      { x: 180, y: 1120, r: 520, color: "#ec4899", alpha: 0.3 }
+    ], 0.55);
+
+    // Constelação mística sutil
+    const stars = [
+      [150, 320], [290, 260], [390, 380],
+      [740, 290], [890, 340], [940, 500],
+      [180, 680], [280, 760]
+    ];
+    ctx.save();
+    ctx.strokeStyle = "rgba(254,240,138,0.22)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(stars[0][0], stars[0][1]);
+    ctx.lineTo(stars[1][0], stars[1][1]);
+    ctx.lineTo(stars[2][0], stars[2][1]);
+    ctx.moveTo(stars[3][0], stars[3][1]);
+    ctx.lineTo(stars[4][0], stars[4][1]);
+    ctx.lineTo(stars[5][0], stars[5][1]);
+    ctx.moveTo(stars[6][0], stars[6][1]);
+    ctx.lineTo(stars[7][0], stars[7][1]);
+    ctx.stroke();
+    stars.forEach(([sx, sy]) => drawSparkle(ctx, sx, sy, 12, "#fef08a", 0.75));
+    ctx.restore();
+    drawDots(ctx, 2027, 75, "#fef08a", 0.38, 0, H, 3);
+
+    // Moldura dourada dupla estilo tarô
+    ctx.save();
+    roundedRect(ctx, 44, 54, W - 88, H - 108, 42);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "rgba(253,224,71,0.38)";
+    ctx.stroke();
+    roundedRect(ctx, 58, 68, W - 116, H - 136, 34);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(253,224,71,0.18)";
+    ctx.stroke();
+    ctx.restore();
 
     const p1 = easeOutBack(clamp(t / 0.55, 0, 1));
     const p2 = stageProgress(t, 0.22, 0.55);
 
-    drawTopTag(ctx, "PREVISÃO 2027", "rgba(0,0,0,0.38)", "#fde047");
+    drawTopTag(ctx, "PREVISÃO 2027", "rgba(12,6,28,0.62)", "#fde047", "rgba(253,224,71,0.5)");
 
-    // Bola de cristal
+    // Bola de cristal com nebulosa interna
     ctx.save();
-    ctx.translate(W / 2, 545);
-    ctx.scale(0.65 + 0.35 * p1, 0.65 + 0.35 * p1);
+    ctx.translate(W / 2, 535);
+    ctx.scale(0.68 + 0.32 * p1, 0.68 + 0.32 * p1);
 
-    // Base
-    roundedRect(ctx, -110, 138, 220, 48, 18);
-    ctx.fillStyle = "#d97706";
-    ctx.fill();
-    roundedRect(ctx, -136, 174, 272, 38, 18);
-    ctx.fillStyle = "#fbbf24";
+    const orbGlow = ctx.createRadialGradient(0, 0, 90, 0, 0, 260);
+    orbGlow.addColorStop(0, "rgba(192,132,252,0.45)");
+    orbGlow.addColorStop(1, "rgba(192,132,252,0)");
+    ctx.fillStyle = orbGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 260, 0, Math.PI * 2);
     ctx.fill();
 
-    // Esfera
-    const orbG = ctx.createRadialGradient(-55, -55, 18, 0, 0, 175);
+    // Base dourada
+    roundedRect(ctx, -112, 138, 224, 48, 18);
+    ctx.fillStyle = "#b45309";
+    ctx.fill();
+    roundedRect(ctx, -138, 174, 276, 38, 18);
+    const baseG = ctx.createLinearGradient(-138, 0, 138, 0);
+    baseG.addColorStop(0, "#f59e0b");
+    baseG.addColorStop(0.5, "#fef08a");
+    baseG.addColorStop(1, "#d97706");
+    ctx.fillStyle = baseG;
+    ctx.fill();
+
+    const orbG = ctx.createRadialGradient(-58, -62, 16, 0, 0, 172);
     orbG.addColorStop(0, "#fdf4ff");
-    orbG.addColorStop(0.32, "#c084fc");
-    orbG.addColorStop(0.75, "#4c1d95");
+    orbG.addColorStop(0.28, "#c084fc");
+    orbG.addColorStop(0.72, "#4c1d95");
     orbG.addColorStop(1, "#1e1b4b");
     ctx.beginPath();
     ctx.arc(0, 0, 170, 0, Math.PI * 2);
     ctx.fillStyle = orbG;
     ctx.fill();
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "rgba(253,224,71,0.65)";
     ctx.stroke();
 
-    // Brilho
+    // Brilho crescente
     ctx.beginPath();
-    ctx.ellipse(-62, -68, 38, 18, -0.65, 0, Math.PI * 2);
+    ctx.ellipse(-62, -70, 40, 17, -0.68, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(255,255,255,0.65)";
     ctx.fill();
 
@@ -1480,82 +1933,92 @@
     ctx.fillText("2027", 0, 8);
     ctx.restore();
 
-    drawSparkle(ctx, 250, 420, 40, "#fde047", p2);
-    drawSparkle(ctx, 825, 450, 34, "#00f59b", p2);
-    drawSparkle(ctx, 790, 670, 26, "#ffffff", p2);
+    drawSparkle(ctx, 250, 415, 38, "#fde047", p2);
+    drawSparkle(ctx, 830, 450, 32, "#00f59b", p2);
 
-    // Meta nº 1
+    // Meta nº 1 + Oráculo
     ctx.save();
     ctx.globalAlpha = p2;
-    ctx.translate(0, (1 - p2) * 35);
+    ctx.translate(0, (1 - p2) * 32);
 
-    roundedRect(ctx, 100, 830, W - 200, 290, 44);
-    ctx.fillStyle = "rgba(11,8,22,0.56)";
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#00f59b";
-    ctx.stroke();
+    drawGlassPanel(ctx, 98, 822, W - 196, 294, 42, {
+      fill: "rgba(9,6,22,0.6)",
+      stroke: "#00f59b",
+      lineWidth: 3.5
+    });
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#00f59b";
-    ctx.font = `800 30px ${FONT}`;
-    ctx.fillText("SUA META Nº 1", W / 2, 876);
+    ctx.font = `800 28px ${FONT}`;
+    ctx.fillText("SUA META Nº 1", W / 2, 872);
 
     const meta = (state.meta_2027 || "Cuidar mais de mim").trim();
-    const fitMeta = fitFont(ctx, meta, W - 280, 60, 34, 900, FONT, 2);
+    const fitMeta = fitFont(ctx, meta, W - 276, 60, 34, 900, FONT, 2);
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 ${fitMeta.size}px ${FONT}`;
-    drawWrappedText(ctx, meta, W / 2, 938, W - 280, fitMeta.size * 1.12, 2);
+    drawWrappedText(ctx, meta, W / 2, 934, W - 276, fitMeta.size * 1.12, 2);
 
-    // Previsão determinística baseada no nome
     const idx = hashString(state.nome || "2026") % PREVISOES_2027.length;
     const profecia = PREVISOES_2027[idx];
 
-    roundedRect(ctx, 100, 1170, W - 200, 360, 44);
-    ctx.fillStyle = "rgba(255,255,255,0.12)";
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(253,224,71,0.55)";
-    ctx.stroke();
+    drawGlassPanel(ctx, 98, 1164, W - 196, 370, 42, {
+      fill: "rgba(255,255,255,0.09)",
+      stroke: "rgba(253,224,71,0.55)",
+      lineWidth: 3
+    });
 
     ctx.fillStyle = "#fde047";
-    ctx.font = `800 30px ${FONT}`;
     const oracleTitle = `ORÁCULO PARA ${(state.nome || "VOCÊ").trim().toUpperCase()}`;
-    const fitOracle = fitFont(ctx, oracleTitle, W - 280, 30, 22, 800, FONT, 1);
+    const fitOracle = fitFont(ctx, oracleTitle, W - 276, 28, 22, 800, FONT, 1);
     ctx.font = `800 ${fitOracle.size}px ${FONT}`;
-    ctx.fillText(oracleTitle, W / 2, 1218);
+    ctx.fillText(oracleTitle, W / 2, 1216);
 
-    const fitProf = fitFont(ctx, `“${profecia}”`, W - 280, 44, 30, 700, FONT, 4);
+    const fitProf = fitFont(ctx, `“${profecia}”`, W - 276, 44, 30, 700, FONT, 4);
     ctx.fillStyle = "#ffffff";
     ctx.font = `700 ${fitProf.size}px ${FONT}`;
-    drawWrappedText(ctx, `“${profecia}”`, W / 2, 1284, W - 280, fitProf.size * 1.24, 4);
+    drawWrappedText(ctx, `“${profecia}”`, W / 2, 1284, W - 276, fitProf.size * 1.24, 4);
     ctx.restore();
 
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+    applyGrain(ctx, 0.042);
   }
 
-  /* ==================== CARD 9: RESUMO FINAL ==================== */
+  /* ==================== CARD 10: RESUMO FINAL ==================== */
   function renderResumo(ctx, state, t) {
-    drawLinearBg(ctx, "#0b0816", "#1e1145", "#092c2a", 0.7);
-    drawBlob(ctx, 160, 260, 300, "#ff2e93", 0.34, 1.9);
-    drawBlob(ctx, 940, 1240, 340, "#00f59b", 0.28, 3.3);
-    drawDots(ctx, 999, 55, "#ffffff", 0.22);
+    drawMeshBg(ctx, "#070511", "#160d34", "#062320", [
+      { x: 160, y: 240, r: 620, color: "#ff2e93", alpha: 0.38 },
+      { x: 940, y: 1220, r: 660, color: "#00f59b", alpha: 0.32 },
+      { x: 860, y: 260, r: 480, color: "#7b2cff", alpha: 0.36 }
+    ], 0.7);
+    drawDots(ctx, 999, 50, "#ffffff", 0.2, 0, H, 3);
+
+    // Moldura holográfica sutil externa
+    ctx.save();
+    const frameG = ctx.createLinearGradient(34, 44, W - 34, H - 44);
+    frameG.addColorStop(0, "rgba(0,245,155,0.45)");
+    frameG.addColorStop(0.5, "rgba(255,46,147,0.35)");
+    frameG.addColorStop(1, "rgba(255,209,102,0.45)");
+    roundedRect(ctx, 34, 44, W - 68, H - 88, 44);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = frameG;
+    ctx.stroke();
+    ctx.restore();
+
+    // Confetes nas bordas
+    drawConfetti(ctx, 2026 + hashString(state.nome || "2026"), 40, t);
 
     const p1 = stageProgress(t, 0.0, 0.5);
     const p2 = easeOutBack(clamp((t - 0.14) / 0.5, 0, 1));
 
-    // Confete de celebração nas margens e no topo
-    drawConfetti(ctx, 2026 + hashString(state.nome || "2026"), 38, t);
-
-    // Cabeçalho com moldura (com foto circular opcional)
+    // Cabeçalho
     ctx.save();
     ctx.globalAlpha = p1;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#00f59b";
-    ctx.font = `900 34px ${FONT}`;
-    ctx.fillText("MEU 2026 WRAPPED", W / 2, 138);
+    ctx.font = `900 30px ${FONT}`;
+    ctx.fillText("✦  MEU 2026 WRAPPED  ✦", W / 2, 130);
 
     const nome = (state.nome || "Você").trim();
     const photo = getPhoto(state);
@@ -1563,11 +2026,11 @@
       const fitNome = fitFont(ctx, nome, 720, 74, 42, 900, FONT, 1);
       ctx.font = `900 ${fitNome.size}px ${FONT}`;
       const nw = ctx.measureText(nome).width;
-      const avatarR = 46;
+      const avatarR = 48;
       const gapHeader = 26;
       const totalW = avatarR * 2 + gapHeader + nw;
       const startX = (W - totalW) / 2;
-      const centerY = 250;
+      const centerY = 248;
       drawCircularPhoto(ctx, photo, startX + avatarR, centerY, avatarR, "#00f59b", 5);
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
@@ -1577,31 +2040,34 @@
       const fitNome = fitFont(ctx, `${state.emoji || "✨"} ${nome}`, 900, 82, 46, 900, FONT, 1);
       ctx.fillStyle = "#ffffff";
       ctx.font = `900 ${fitNome.size}px ${FONT}`;
-      drawWrappedText(ctx, `${state.emoji || "✨"} ${nome}`, W / 2, 206, 900, fitNome.size * 1.1, 1);
+      drawWrappedText(ctx, `${state.emoji || "✨"} ${nome}`, W / 2, 200, 900, fitNome.size * 1.1, 1);
     }
     ctx.restore();
 
-    // Grade Bento compacta
+    // Grade Bento de vidro
     ctx.save();
     ctx.globalAlpha = clamp(p2, 0, 1);
 
-    const pad = 76;
+    const pad = 74;
     const gap = 22;
     const fullW = W - pad * 2;
     const halfW = (fullW - gap) / 2;
 
-    // Linha 1: Palavra do ano (destaque)
-    roundedRect(ctx, pad, 340, fullW, 220, 42);
-    const gWord = ctx.createLinearGradient(pad, 340, pad + fullW, 560);
+    // Linha 1: Palavra do ano
+    roundedRect(ctx, pad, 340, fullW, 216, 42);
+    const gWord = ctx.createLinearGradient(pad, 340, pad + fullW, 556);
     gWord.addColorStop(0, "#ff2e93");
     gWord.addColorStop(1, "#7b2cff");
     ctx.fillStyle = gWord;
     ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.stroke();
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.fillStyle = "rgba(255,255,255,0.86)";
-    ctx.font = `800 28px ${FONT}`;
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.font = `800 26px ${FONT}`;
     ctx.fillText("PALAVRA DO ANO", W / 2, 376);
 
     const palavra = (state.palavra || "Plot twist").trim().toUpperCase();
@@ -1609,47 +2075,42 @@
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 ${fitWord.size}px ${FONT}`;
     ctx.textBaseline = "middle";
-    ctx.fillText(palavra, W / 2, 484);
+    ctx.fillText(palavra, W / 2, 480);
 
-    // Linha 2: Nota + Horas de tela
-    // Nota
-    roundedRect(ctx, pad, 582, halfW, 260, 40);
-    ctx.fillStyle = "rgba(255,255,255,0.1)";
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#ffd166";
-    ctx.stroke();
+    // Linha 2: Nota + Tempo de tela
+    drawGlassPanel(ctx, pad, 580, halfW, 260, 40, {
+      fill: "rgba(255,255,255,0.08)",
+      stroke: "rgba(255,209,102,0.7)",
+      lineWidth: 3
+    });
 
     const nota = clamp(Number(state.nota) || 7, 1, 10);
     ctx.textBaseline = "top";
     ctx.fillStyle = "#ffd166";
-    ctx.font = `800 26px ${FONT}`;
+    ctx.font = `800 25px ${FONT}`;
     ctx.fillText("NOTA DE 2026", pad + halfW / 2, 616);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 92px ${FONT}`;
     ctx.fillText(`${nota}/10`, pad + halfW / 2, 658);
 
-    // 5 estrelas representando nota/2
     const starFilled = Math.round(nota / 2);
     for (let i = 0; i < 5; i++) {
-      drawStar(ctx, pad + halfW / 2 - 96 + i * 48, 790, 18, 8, i < starFilled ? "#ffd166" : "rgba(255,255,255,0.22)");
+      drawStar(ctx, pad + halfW / 2 - 96 + i * 48, 790, 18, 8, i < starFilled ? "#ffd166" : "rgba(255,255,255,0.2)");
     }
 
-    // Horas
     const horasDia = clamp(Number(state.horas_celular) || 5, 1, 16);
     const totalHoras = horasDia * 365;
     const dias = Math.round(totalHoras / 24);
 
-    roundedRect(ctx, pad + halfW + gap, 582, halfW, 260, 40);
-    ctx.fillStyle = "rgba(255,255,255,0.1)";
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#38bdf8";
-    ctx.stroke();
+    drawGlassPanel(ctx, pad + halfW + gap, 580, halfW, 260, 40, {
+      fill: "rgba(255,255,255,0.08)",
+      stroke: "rgba(56,189,248,0.7)",
+      lineWidth: 3
+    });
 
     ctx.fillStyle = "#38bdf8";
-    ctx.font = `800 26px ${FONT}`;
+    ctx.font = `800 25px ${FONT}`;
     ctx.fillText("TEMPO DE TELA", pad + halfW + gap + halfW / 2, 616);
 
     ctx.fillStyle = "#ffffff";
@@ -1657,70 +2118,81 @@
     ctx.fillText(`${formatNumberBR(totalHoras)}h`, pad + halfW + gap + halfW / 2, 668);
 
     ctx.fillStyle = "rgba(255,255,255,0.82)";
-    ctx.font = `700 30px ${FONT}`;
+    ctx.font = `700 29px ${FONT}`;
     ctx.fillText(`≈ ${dias} dias inteiros`, pad + halfW + gap + halfW / 2, 768);
 
     // Linha 3: Top 3 conquistas
-    roundedRect(ctx, pad, 864, fullW, 330, 40);
-    ctx.fillStyle = "rgba(255,255,255,0.1)";
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.stroke();
+    drawGlassPanel(ctx, pad, 864, fullW, 330, 40, {
+      fill: "rgba(255,255,255,0.075)",
+      stroke: "rgba(255,255,255,0.22)",
+      lineWidth: 2.5
+    });
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#00f59b";
-    ctx.font = `800 26px ${FONT}`;
-    ctx.fillText("TOP CONQUISTAS", pad + 40, 898);
+    ctx.font = `800 25px ${FONT}`;
+    ctx.fillText("TOP CONQUISTAS", pad + 42, 900);
 
     const top3 = Array.isArray(state.conquistas) ? state.conquistas.filter(Boolean).slice(0, 3) : [];
     if (top3.length === 0) {
       ctx.fillStyle = "#ffffff";
       ctx.font = `800 44px ${FONT}`;
-      drawWrappedText(ctx, "Sobreviveu a 2026 inteiro. Isso já conta 🕯️", pad + 40, 990, fullW - 80, 56, 2);
+      drawWrappedText(ctx, "Sobreviveu a 2026 inteiro. Isso já conta!", pad + 42, 996, fullW - 84, 56, 2);
     } else {
-      let cy = 958;
+      let cy = 960;
       top3.forEach((c) => {
         ctx.fillStyle = "#ffd166";
         ctx.font = `900 36px ${FONT}`;
-        ctx.fillText("✓", pad + 40, cy);
+        ctx.fillText("✓", pad + 42, cy);
         ctx.fillStyle = "#ffffff";
-        const fc = fitFont(ctx, c, fullW - 140, 36, 26, 800, FONT, 1);
+        const fc = fitFont(ctx, c, fullW - 144, 36, 26, 800, FONT, 1);
         ctx.font = `800 ${fc.size}px ${FONT}`;
-        drawWrappedText(ctx, c, pad + 88, cy + 2, fullW - 140, fc.size * 1.15, 1);
+        drawWrappedText(ctx, c, pad + 90, cy + 2, fullW - 144, fc.size * 1.15, 1);
         cy += 72;
       });
     }
 
     // Linha 4: Meta 2027
-    roundedRect(ctx, pad, 1216, fullW, 200, 40);
-    const gMeta = ctx.createLinearGradient(pad, 1216, pad + fullW, 1416);
+    roundedRect(ctx, pad, 1218, fullW, 200, 40);
+    const gMeta = ctx.createLinearGradient(pad, 1218, pad + fullW, 1418);
     gMeta.addColorStop(0, "#00f59b");
     gMeta.addColorStop(1, "#00a8ff");
     ctx.fillStyle = gMeta;
     ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.stroke();
 
     ctx.textAlign = "center";
-    ctx.fillStyle = "#0b0816";
-    ctx.font = `900 26px ${FONT}`;
-    ctx.fillText("META Nº 1 PRA 2027", W / 2, 1248);
+    ctx.fillStyle = "#070511";
+    ctx.font = `900 25px ${FONT}`;
+    ctx.fillText("META Nº 1 PRA 2027", W / 2, 1252);
 
     const meta = (state.meta_2027 || "Cuidar mais de mim").trim();
     const fitMeta = fitFont(ctx, meta, fullW - 80, 52, 30, 900, FONT, 2);
     ctx.font = `900 ${fitMeta.size}px ${FONT}`;
-    drawWrappedText(ctx, meta, W / 2, 1296, fullW - 80, fitMeta.size * 1.1, 2);
+    drawWrappedText(ctx, meta, W / 2, 1300, fullW - 80, fitMeta.size * 1.1, 2);
 
-    // CTA viral
-    roundedRect(ctx, pad + 40, 1468, fullW - 80, 108, 54);
-    ctx.fillStyle = "#ffd166";
+    // CTA viral luminoso
+    ctx.save();
+    ctx.shadowColor = "rgba(255,209,102,0.42)";
+    ctx.shadowBlur = 32;
+    roundedRect(ctx, pad + 40, 1474, fullW - 80, 108, 54);
+    const ctaG = ctx.createLinearGradient(pad + 40, 0, pad + fullW - 40, 0);
+    ctaG.addColorStop(0, "#ffd166");
+    ctaG.addColorStop(1, "#ff9f1c");
+    ctx.fillStyle = ctaG;
     ctx.fill();
-    ctx.fillStyle = "#0b0816";
+    ctx.restore();
+
+    ctx.fillStyle = "#070511";
     ctx.font = `900 40px ${FONT}`;
     ctx.textBaseline = "middle";
-    ctx.fillText("Faça o seu antes da virada →", W / 2, 1524);
+    ctx.fillText("Faça o seu antes da virada →", W / 2, 1529);
     ctx.restore();
 
     drawFooter(ctx, "#ffffff", "rgba(255,255,255,0.75)");
+    applyGrain(ctx, 0.038);
   }
 
   /* ==================== DECK ==================== */
@@ -1751,6 +2223,7 @@
     SITE_URL,
     CARD_WIDTH: W,
     CARD_HEIGHT: H,
+    CARD_GLOWS,
     buildDeck,
     renderCard(ctx, card, state, t, now) {
       ctx.save();

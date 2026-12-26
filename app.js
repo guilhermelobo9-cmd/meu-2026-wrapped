@@ -183,7 +183,16 @@
   const questionStage = document.getElementById("question-stage");
   const quizError = document.getElementById("quiz-error");
 
+  const storyAmbient = document.getElementById("story-ambient");
   const storyCanvas = document.getElementById("story-canvas");
+
+  const SVG_ICONS = {
+    soundOn: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+    soundOff: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+    pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></svg>',
+    play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>',
+    camera: '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>'
+  };
   const storyCtx = storyCanvas.getContext("2d");
   const storyBars = document.getElementById("story-progress-bars");
   const storyCardTitle = document.getElementById("story-card-title");
@@ -301,7 +310,7 @@
   function updateSoundUI() {
     if (!btnToggleSound || !window.WrappedAudio) return;
     const isMuted = window.WrappedAudio.isMuted();
-    btnToggleSound.textContent = isMuted ? "🔇" : "🔊";
+    btnToggleSound.innerHTML = isMuted ? SVG_ICONS.soundOff : SVG_ICONS.soundOn;
     btnToggleSound.setAttribute("aria-label", isMuted ? "Ativar som" : "Desativar som");
     btnToggleSound.classList.toggle("muted", isMuted);
   }
@@ -355,10 +364,10 @@
     const days = Math.floor(totalHours / 24);
     const hours = totalHours % 24;
     if (days > 0) {
-      countdownBadge.textContent = `⏳ Faltam ${days} dia${days > 1 ? "s" : ""}, ${hours} h pra 2027`;
+      countdownBadge.textContent = `Faltam ${days} dia${days > 1 ? "s" : ""}, ${hours} h pra 2027`;
     } else {
       const mins = Math.floor((diff / (1000 * 60)) % 60);
-      countdownBadge.textContent = `⏳ Faltam ${hours} h, ${mins} min pra 2027`;
+      countdownBadge.textContent = `Faltam ${hours} h, ${mins} min pra 2027`;
     }
   }
 
@@ -416,9 +425,11 @@
       fileInput.id = "photo-upload-input";
       fileInput.setAttribute("aria-label", "Escolher foto");
 
+      const ringWrap = el("div", "photo-ring-wrap");
       const dropBtn = el("button", "photo-drop");
       dropBtn.type = "button";
       dropBtn.setAttribute("aria-label", "Escolher ou trocar foto");
+      ringWrap.appendChild(dropBtn);
 
       const actions = el("div", "photo-actions");
       const chooseBtn = el("button", "photo-btn", state.foto ? "Trocar foto" : "Escolher foto");
@@ -439,7 +450,9 @@
         } else {
           dropBtn.classList.remove("has-photo");
           const ph = el("div", "photo-placeholder");
-          ph.appendChild(el("span", "photo-placeholder-icon", "📸"));
+          const camWrap = el("span", "");
+          camWrap.innerHTML = SVG_ICONS.camera;
+          ph.appendChild(camWrap);
           ph.appendChild(el("span", "", "Toque pra enviar"));
           dropBtn.appendChild(ph);
           chooseBtn.textContent = "Escolher foto";
@@ -501,7 +514,7 @@
       actions.appendChild(chooseBtn);
       actions.appendChild(removeBtn);
       wrap.appendChild(fileInput);
-      wrap.appendChild(dropBtn);
+      wrap.appendChild(ringWrap);
       wrap.appendChild(actions);
       questionStage.appendChild(wrap);
       refreshPreview();
@@ -683,22 +696,34 @@
       const val = Number(state.horas_celular) || 5;
       const big = el("div", "slider-big-value", `${val}h/dia`);
       const sub = el("p", "slider-sub");
+      const tierPill = el("span", "slider-tier-pill");
+      const range = el("input", "range-input");
+
+      function tierLabel(h) {
+        if (h <= 2) return "monge digital";
+        if (h <= 4) return "equilibrado (será?)";
+        if (h <= 7) return "scroll profissional";
+        if (h <= 10) return "cronicamente online";
+        return "o celular te carrega";
+      }
 
       function updateHoursText(h) {
         const total = h * 365;
         const dias = Math.round(total / 24);
         big.textContent = `${h}h/dia`;
         sub.textContent = `≈ ${total.toLocaleString("pt-BR")} h no ano (${dias} dias inteiros!)`;
+        tierPill.textContent = tierLabel(h);
+        const pct = ((h - q.min) / (q.max - q.min)) * 100;
+        range.style.setProperty("--pct", `${pct}%`);
       }
-      updateHoursText(val);
 
-      const range = el("input", "range-input");
       range.type = "range";
       range.min = String(q.min);
       range.max = String(q.max);
       range.step = "1";
       range.value = String(val);
       range.setAttribute("aria-labelledby", titleEl.id);
+      updateHoursText(val);
       range.addEventListener("input", () => {
         const h = Number(range.value);
         state.horas_celular = h;
@@ -712,6 +737,7 @@
 
       card.appendChild(big);
       card.appendChild(sub);
+      card.appendChild(tierPill);
       card.appendChild(range);
       card.appendChild(labels);
       questionStage.appendChild(card);
@@ -736,6 +762,7 @@
         big.textContent = `${n}/10`;
         sub.textContent = ratingText(n);
         range.value = String(n);
+        range.style.setProperty("--pct", `${((n - 1) / 9) * 100}%`);
         ratingRow.querySelectorAll(".rating-btn").forEach((b) => {
           const sel = Number(b.textContent) === n;
           b.classList.toggle("selected", sel);
@@ -827,9 +854,16 @@
 
   function updatePauseUI() {
     const paused = userPaused || holdPaused;
-    btnTogglePause.textContent = userPaused ? "▶" : "⏸";
+    btnTogglePause.innerHTML = userPaused ? SVG_ICONS.play : SVG_ICONS.pause;
     btnTogglePause.setAttribute("aria-label", userPaused ? "Retomar apresentação" : "Pausar apresentação");
     storyPausePill.classList.toggle("hidden", !paused);
+  }
+
+  function updateAmbientGlow(card) {
+    if (!storyAmbient || !card || !window.WrappedCards.CARD_GLOWS) return;
+    const pair = window.WrappedCards.CARD_GLOWS[card.id] || ["rgba(255,46,147,0.36)", "rgba(0,245,155,0.28)"];
+    storyAmbient.style.setProperty("--glow-a", pair[0]);
+    storyAmbient.style.setProperty("--glow-b", pair[1]);
   }
 
   function goToCard(index, silent) {
@@ -841,6 +875,7 @@
     animElapsedMs = userPaused ? INTRO_ANIM_MS : 0;
     lastFrameTs = performance.now();
     storyCardTitle.textContent = `${deck[currentCard].title} • ${currentCard + 1}/${deck.length}`;
+    updateAmbientGlow(deck[currentCard]);
     updateBarsUI(0);
     if (!silent && changed) sfxWhoosh();
     renderCurrentFrame(performance.now());

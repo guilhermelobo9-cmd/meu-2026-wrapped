@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0816">
+  <meta name="theme-color" content="#070511">
   <meta name="description" content="Responda perguntas rápidas, receba seu Wrapped de 2026 em cards animados com foto e som, e compartilhe antes da virada. Sem login, sem IA, nada sai do seu celular.">
-  <meta property="og:title" content="Meu 2026 Wrapped ✨">
+  <meta property="og:title" content="Meu 2026 Wrapped">
   <meta property="og:description" content="Seu 2026 em 1 minuto. Responde rapidinho e posta antes da virada!">
   <title>Meu 2026 Wrapped ✨</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -20,36 +20,60 @@
         <span class="orb orb-1"></span>
         <span class="orb orb-2"></span>
         <span class="orb orb-3"></span>
+        <span class="orb orb-4"></span>
+        <div class="bg-grid"></div>
       </div>
 
       <div class="landing-inner">
-        <div class="pill-badge" id="countdown-badge" aria-live="polite">
-          ⏳ Carregando contagem...
+        <p class="landing-eyebrow">✦ EDIÇÃO DE VIRADA • 2026</p>
+
+        <div class="pill-badge" id="countdown-badge-wrap" aria-live="polite">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="countdown-badge">Carregando contagem...</span>
         </div>
 
         <div class="mini-deck" aria-hidden="true">
-          <div class="mini-card mc-1">2016<br>vs<br>2026</div>
-          <div class="mini-card mc-2">🎂<br>Bolo de<br>Conquistas</div>
-          <div class="mini-card mc-3">✨<br>Resumo<br>2026</div>
+          <div class="mini-card mc-1">
+            <div class="mc-bars"><span></span><span></span><span></span></div>
+            <div class="mc-top">2016</div>
+            <div class="mc-split"></div>
+            <div class="mc-bot">2026</div>
+          </div>
+          <div class="mini-card mc-2">
+            <div class="mc-bars"><span class="on"></span><span class="on"></span><span></span></div>
+            <div class="mc-emoji">🎂</div>
+            <div class="mc-label">Bolo de<br>Conquistas</div>
+          </div>
+          <div class="mini-card mc-3">
+            <div class="mc-bars"><span class="on"></span><span class="on"></span><span class="on"></span></div>
+            <div class="mc-kpi">9/10</div>
+            <div class="mc-label">Resumo<br>2026</div>
+          </div>
         </div>
 
-        <h1 class="hero-title">Seu 2026 em 1&nbsp;minuto&nbsp;✨</h1>
+        <h1 class="hero-title">
+          <span class="hero-line">Seu 2026</span>
+          <span class="hero-line hero-accent">em 1 minuto</span>
+        </h1>
         <p class="hero-subtitle">
-          Responde rapidinho, recebe seu Wrapped e posta antes da virada.
+          Responde rapidinho, recebe até 10 cards com sua foto e trilha sonora, e posta antes da virada.
         </p>
 
         <div class="landing-actions">
           <button id="btn-start" class="btn-primary btn-xl" type="button">
-            Começar
+            <span>Começar agora</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
           </button>
           <button id="btn-resume" class="btn-ghost hidden" type="button">
             Continuar de onde parei
           </button>
         </div>
 
-        <p class="trust-line">
-          Sem login • Sem IA • Nada sai do seu celular
-        </p>
+        <div class="trust-row" aria-label="Privacidade">
+          <span class="trust-pill"><span class="trust-dot"></span>Sem login</span>
+          <span class="trust-pill"><span class="trust-dot"></span>Zero IA</span>
+          <span class="trust-pill"><span class="trust-dot"></span>100% no celular</span>
+        </div>
       </div>
     </section>
 
@@ -57,7 +81,7 @@
     <section id="screen-quiz" class="screen" aria-label="Perguntas">
       <header class="quiz-header">
         <button id="btn-back" class="icon-btn" type="button" aria-label="Voltar">
-          ←
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
         </button>
         <div class="progress-wrap" aria-hidden="true">
           <div class="progress-track">
@@ -92,20 +116,21 @@
             </div>
             <div class="story-meta-btns">
               <button id="btn-toggle-sound" class="story-icon-btn" type="button" aria-label="Desativar som">
-                🔊
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
               </button>
               <button id="btn-toggle-pause" class="story-icon-btn" type="button" aria-label="Pausar apresentação">
-                ⏸
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></svg>
               </button>
               <button id="btn-story-close" class="story-icon-btn" type="button" aria-label="Editar respostas">
-                ✕
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Palco do card (9:16 inteiro, sem corte) -->
+        <!-- Palco do card (9:16 inteiro, sem corte) + aura dinâmica atrás -->
         <div class="story-stage">
+          <div id="story-ambient" class="story-ambient" aria-hidden="true"></div>
           <canvas id="story-canvas" width="1080" height="1920" aria-label="Card do seu 2026 Wrapped"></canvas>
           <div id="story-tap-layer" class="story-tap-layer" aria-hidden="true"></div>
         </div>
@@ -114,10 +139,12 @@
         <div class="story-actions">
           <div class="story-actions-row">
             <button id="btn-save-card" class="action-btn action-primary" type="button">
-              ⬇ Salvar card
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Salvar card</span>
             </button>
             <button id="btn-share-card" class="action-btn action-accent" type="button">
-              📤 Compartilhar
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+              <span>Compartilhar</span>
             </button>
           </div>
           <div class="story-actions-row secondary-row">
